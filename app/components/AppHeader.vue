@@ -1,6 +1,9 @@
 <script setup lang="ts">
-import { useDisplay } from 'vuetify'
+import { useDisplay, useTheme } from 'vuetify'
 import { THEME_MODES, type ThemeMode } from '../composables/useThemeMode'
+
+const theme = useTheme()
+const logoSrc = computed(() => theme.current.value.dark ? '/logo-light.svg' : '/logo.svg')
 
 const { loggedIn, user, clear } = useUserSession()
 const { smAndDown } = useDisplay()
@@ -89,16 +92,11 @@ async function logout() {
     aria-label="站点导航"
     @keydown.esc.stop.prevent="mobileMenuOpen = false"
   >
-    <div ref="mobileNavigation">
-      <div class="d-flex align-center justify-space-between pa-4">
-        <span class="text-h6 font-weight-bold">MGL Skin</span>
-        <v-btn icon="mdi-close" variant="text" aria-label="关闭导航" @click="mobileMenuOpen = false" />
-      </div>
+    <div ref="mobileNavigation" class="pt-4">
       <div v-if="loggedIn" class="app-navigation__user d-flex align-center ga-3 px-4 pb-4">
         <UserAvatar :src="user?.avatarUrl" :name="user?.username" :size="40" class="flex-shrink-0" />
         <span class="text-body-1 font-weight-medium">{{ user?.username }}</span>
       </div>
-      <v-divider />
       <v-list nav color="primary" class="pa-3">
         <v-list-item
           v-for="item in mobileItems"
@@ -137,9 +135,9 @@ async function logout() {
       @keydown.esc.stop.prevent="mobileMenuOpen = false"
     />
     <div class="app-header__brand">
-      <v-app-bar-title class="ms-0">
-        <NuxtLink to="/" class="text-decoration-none">MGL Skin</NuxtLink>
-      </v-app-bar-title>
+      <NuxtLink to="/" class="app-header__logo" aria-label="MGL Skin 首页">
+        <img :src="logoSrc" alt="MGL Skin" width="610" height="126">
+      </NuxtLink>
       <v-btn
         type="button"
         variant="text"
@@ -215,6 +213,18 @@ async function logout() {
   align-items: center;
   flex-shrink: 0;
   gap: 8px;
+}
+
+.app-header__logo {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.app-header__logo img {
+  display: block;
+  width: auto;
+  height: 20px;
 }
 
 .app-navigation {

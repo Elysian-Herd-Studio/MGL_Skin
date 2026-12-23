@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="610" height="126" viewBox="-10 -15 610 126" role="img" aria-labelledby="spark-light-title">
+  <title id="spark-light-title">MGL Skin</title>
+  <g fill="#F8F7FF">
+    <g id="MGL">
+      <path id="M" d="M0 100V0H24L54 50L84 0H108V100H86V36L55 86H53L22 36V100Z"/>
+      <path id="G" transform="translate(118)" d="M99 45H52V63H77C74 76 64 82 51 82C34 82 22 69 22 50C22 31 34 18 51 18C63 18 71 23 76 32L95 22C87 7 71 -2 51 -2C22 -2 0 20 0 50C0 80 21 102 51 102C80 102 99 82 99 52Z"/>
+      <path id="L" transform="translate(227)" d="M0 0H22V80H71L59 100H0Z"/>
+    </g>
+    <g id="Skin">
+      <path id="S" transform="translate(320)" d="M75 17C67 5 55 -2 38 -2C17 -2 3 10 3 27C3 44 14 52 34 57C52 61.5 57 65 57 73C57 81 50 85 39 85C27 85 19 80 14 70L-2 79C5 94 19 102 39 102C61 102 76 91 76 72C76 55 65 47 43 41.5C26 37 22 34 22 27C22 20 28 15 38 15C48 15 55 19 60 27Z"/>
+      <path id="k" transform="translate(407)" d="M0 100V-1H19V57L45 28H68L39 59L69 100H46L26 72L19 79V100Z"/>
+      <path id="i" transform="translate(484)" d="M0 31H19V100H0Z"/>
+      <path id="spark" fill="#A98FFF" d="M492 -7Q493.5 -11 495 -7C497.5 2 500 4.5 509 7Q513 8.5 509 10C500 12.5 497.5 15 495 24Q493.5 28 492 24C489.5 15 487 12.5 478 10Q474 8.5 478 7C487 4.5 489.5 2 492 -7Z"/>
+      <path id="n" transform="translate(517)" d="M0 100V28H18V37C23 30 31 26 41 26C58 26 69 37 69 56V100H50V59C50 48 45 43 36 43C26 43 19 50 19 62V100Z"/>
+    </g>
+  </g>
+</svg>
