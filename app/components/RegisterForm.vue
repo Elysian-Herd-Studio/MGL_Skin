@@ -19,7 +19,7 @@ const done = ref(false)
 
 const {
   container, step, loading, challenge, captchaError,
-  authenticate, prepareCaptcha, completeCaptcha, onCaptchaError, cancelChallenge
+  authenticate, prepareCaptcha, completeCaptcha, switchCaptcha, onCaptchaError, cancelChallenge
 } = useAuthCaptcha('register', {
   active: () => props.active,
   onSuccess: () => {
@@ -114,6 +114,7 @@ async function submit() {
       @verified="completeCaptcha"
       @error="onCaptchaError"
       @retry="prepareCaptcha"
+      @switch-provider="switchCaptcha"
       @cancel="cancelChallenge"
     />
   </div>

@@ -1,4 +1,4 @@
-import type { CaptchaAction, CaptchaChallenge, CaptchaProof, CaptchaResponse } from '../../shared/types/captcha'
+import type { CaptchaAction, CaptchaChallenge, CaptchaProof, CaptchaProvider, CaptchaResponse } from '../../shared/types/captcha'
 
 interface AuthCredentials {
   email: string
@@ -65,7 +65,7 @@ export function useAuthCaptcha(action: CaptchaAction, options: {
     await prepareCaptcha()
   }
 
-  async function prepareCaptcha() {
+  async function prepareCaptcha(provider?: CaptchaProvider) {
     if (!credentials || !options.active() || step.value === 'submitting') return
     const controller = newRequest()
     step.value = 'preparing'
@@ -74,7 +74,7 @@ export function useAuthCaptcha(action: CaptchaAction, options: {
     try {
       const result = await $fetch<CaptchaResponse>('/api/auth/captcha', {
         method: 'POST',
-        body: { email: credentials.email, action },
+        body: { email: credentials.email, action, ...(provider ? { provider } : {}) },
         signal: controller.signal,
         timeout: 15000,
         retry: false
@@ -101,8 +101,21 @@ export function useAuthCaptcha(action: CaptchaAction, options: {
   }
 
   async function completeCaptcha(proof: CaptchaProof) {
-    if (step.value !== 'challenge' || proof.requestId !== challenge.value?.requestId) return
+    const currentChallenge = challenge.value
+    if (step.value !== 'challenge' || !currentChallenge || proof.requestId !== currentChallenge.requestId || proof.provider !== currentChallenge.provider) return
     await submitCredentials(proof)
+  }
+
+  async function switchCaptcha() {
+    if (step.value === 'submitting' || !challenge.value) return
+    const providers = challenge.value.providers
+    if (providers.length < 2) {
+      await prepareCaptcha(challenge.value.provider)
+      return
+    }
+    const currentIndex = providers.indexOf(challenge.value.provider)
+    const nextProvider = providers[(currentIndex + 1) % providers.length]
+    await prepareCaptcha(nextProvider)
   }
 
   async function submitCredentials(captcha?: CaptchaProof) {
@@ -141,5 +154,5 @@ export function useAuthCaptcha(action: CaptchaAction, options: {
     }
   }
 
-  return { container, step, loading, challenge, captchaError, authenticate, prepareCaptcha, completeCaptcha, onCaptchaError, cancelChallenge }
+  return { container, step, loading, challenge, captchaError, authenticate, prepareCaptcha, completeCaptcha, switchCaptcha, onCaptchaError, cancelChallenge }
 }

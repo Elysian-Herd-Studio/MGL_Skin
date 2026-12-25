@@ -20,7 +20,7 @@ let resendRequest: AbortController | undefined
 
 const {
   container, step, loading: authenticating, challenge, captchaError,
-  authenticate, prepareCaptcha, completeCaptcha, onCaptchaError, cancelChallenge
+  authenticate, prepareCaptcha, completeCaptcha, switchCaptcha, onCaptchaError, cancelChallenge
 } = useAuthCaptcha('login', {
   active: () => props.active,
   onSuccess: () => {
@@ -117,6 +117,7 @@ async function resend() {
       @verified="completeCaptcha"
       @error="onCaptchaError"
       @retry="prepareCaptcha"
+      @switch-provider="switchCaptcha"
       @cancel="cancelChallenge"
     />
   </div>

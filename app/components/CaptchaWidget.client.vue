@@ -23,7 +23,7 @@ onMounted(async () => {
       success: (token) => {
         if (submitted || props.disabled) return
         submitted = true
-        emit('verified', { requestId: challenge.requestId, token })
+        emit('verified', { provider: challenge.provider, requestId: challenge.requestId, token })
       },
       error: (message) => {
         if (!submitted) emit('error', message)

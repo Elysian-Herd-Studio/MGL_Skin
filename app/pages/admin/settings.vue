@@ -18,7 +18,15 @@ watch(data, value => {
   if (value) settings.value = {
     siteUrl: value.siteUrl,
     mail: { ...value.mail, apiKey: '', smtpPassword: '' },
-    captcha: { ...value.captcha, secretKey: '' }
+    captcha: {
+      enabled: value.captcha.enabled,
+      providers: {
+        recaptcha: { ...value.captcha.providers.recaptcha, secretKey: '' },
+        botflush: { ...value.captcha.providers.botflush, secretKey: '' },
+        turnstile: { ...value.captcha.providers.turnstile, secretKey: '' },
+        hcaptcha: { ...value.captcha.providers.hcaptcha, secretKey: '' }
+      }
+    }
   }
 }, { immediate: true })
 

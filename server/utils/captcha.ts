@@ -1,11 +1,13 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { CaptchaAction, CaptchaProvider, CaptchaProof, CaptchaResponse } from '../../shared/types/captcha'
 import type { SiteSettings } from '../../shared/types/settings'
+import { CAPTCHA_PROVIDERS } from '../../shared/utils/captcha'
 
 const verifyUrls: Record<CaptchaProvider, string> = {
   recaptcha: 'https://www.google.com/recaptcha/api/siteverify',
   botflush: 'https://challenge.botflush.com/api/siteverify',
-  turnstile: 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
+  turnstile: 'https://challenges.cloudflare.com/turnstile/v0/siteverify',
+  hcaptcha: 'https://api.hcaptcha.com/siteverify'
 }
 
 interface CaptchaVerification {
@@ -22,46 +24,65 @@ function captchaHash(value: string) {
 }
 
 function captchaSettingsHash(settings: SiteSettings) {
-  return captchaHash(JSON.stringify([settings.siteUrl, settings.captcha.provider, settings.captcha.siteKey, settings.captcha.secretKey]))
+  return captchaHash(JSON.stringify([
+    settings.siteUrl,
+    settings.captcha.enabled,
+    CAPTCHA_PROVIDERS.map(({ value }) => [value, settings.captcha.providers[value]])
+  ]))
+}
+
+function getConfiguredProviders(settings: SiteSettings): CaptchaProvider[] {
+  return CAPTCHA_PROVIDERS
+    .map(({ value }) => value)
+    .filter(provider => {
+      const config = settings.captcha.providers[provider]
+      return config.enabled && Boolean(config.siteKey) && Boolean(config.secretKey) && Boolean(verifyUrls[provider])
+    })
 }
 
 function ensureCaptchaConfigured(settings: SiteSettings) {
-  if (!settings.captcha.siteKey || !settings.captcha.secretKey || !verifyUrls[settings.captcha.provider]) {
+  const providers = getConfiguredProviders(settings)
+  if (!providers.length) {
     throw createError({ statusCode: 503, statusMessage: '人机验证尚未配置完成，请联系管理员', data: { code: 'CAPTCHA_UNAVAILABLE' } })
   }
+  return providers
 }
 
 function invalidCaptcha(message = '验证码无效或已过期，请重新验证'): never {
   throw createError({ statusCode: 403, statusMessage: message, data: { code: 'CAPTCHA_INVALID' } })
 }
 
-export async function createAuthCaptchaChallenge(email: string, action: CaptchaAction): Promise<CaptchaResponse> {
+export async function createAuthCaptchaChallenge(email: string, action: CaptchaAction, requestedProvider?: CaptchaProvider): Promise<CaptchaResponse> {
   const settings = await getSiteSettings()
   if (!settings.captcha.enabled) return { enabled: false }
-  ensureCaptchaConfigured(settings)
+  const providers = ensureCaptchaConfigured(settings)
+  const provider = requestedProvider && providers.includes(requestedProvider) ? requestedProvider : providers[0]!
+  const providerSettings = settings.captcha.providers[provider]
 
   const now = Date.now()
   const requestId = randomBytes(32).toString('hex')
   const db = await useDatabase()
   await db.prepare('DELETE FROM login_captcha_challenges WHERE expires_at <= ?').run(now)
   await db.prepare(`INSERT INTO login_captcha_challenges (request_hash, email_hash, settings_hash, expires_at)
-    VALUES (?, ?, ?, ?)`).run(captchaHash(`${action}:${requestId}`), captchaHash(email), captchaSettingsHash(settings), now + 5 * 60_000)
+    VALUES (?, ?, ?, ?)`).run(captchaHash(`${action}:${provider}:${requestId}`), captchaHash(email), captchaSettingsHash(settings), now + 5 * 60_000)
 
-  return { enabled: true, action, provider: settings.captcha.provider, siteKey: settings.captcha.siteKey, requestId }
+  return { enabled: true, action, provider, providers, siteKey: providerSettings.siteKey, requestId }
 }
 
 export async function verifyAuthCaptcha(email: string, proof: unknown, action: CaptchaAction) {
   const settings = await getSiteSettings()
   if (!settings.captcha.enabled) return
-  ensureCaptchaConfigured(settings)
+  const providers = ensureCaptchaConfigured(settings)
 
   const input = proof && typeof proof === 'object' && !Array.isArray(proof) ? proof as Partial<CaptchaProof> : null
-  if (!input || typeof input.requestId !== 'string' || !/^[a-f0-9]{64}$/.test(input.requestId)
+  if (!input || typeof input.provider !== 'string' || !providers.includes(input.provider as CaptchaProvider)
+    || typeof input.requestId !== 'string' || !/^[a-f0-9]{64}$/.test(input.requestId)
     || typeof input.token !== 'string' || !input.token.trim() || input.token.length > 16384) {
     throw createError({ statusCode: 403, statusMessage: '请先完成人机验证', data: { code: 'CAPTCHA_REQUIRED' } })
   }
 
-  const requestHash = captchaHash(`${action}:${input.requestId}`)
+  const provider = input.provider as CaptchaProvider
+  const requestHash = captchaHash(`${action}:${provider}:${input.requestId}`)
   const emailHash = captchaHash(email)
   const settingsHash = captchaSettingsHash(settings)
   const db = await useDatabase()
@@ -70,7 +91,7 @@ export async function verifyAuthCaptcha(email: string, proof: unknown, action: C
     .get(requestHash, emailHash, settingsHash, Date.now())
   if (!challenge) invalidCaptcha()
 
-  const { provider, secretKey, siteKey } = settings.captcha
+  const { secretKey, siteKey } = settings.captcha.providers[provider]
   let result: CaptchaVerification
 
   try {
@@ -83,10 +104,12 @@ export async function verifyAuthCaptcha(email: string, proof: unknown, action: C
         redirect: 'error'
       })
     } else {
+      const body = new URLSearchParams({ secret: secretKey, response: input.token })
+      if (provider === 'hcaptcha') body.set('sitekey', siteKey)
       result = await $fetch<CaptchaVerification>(verifyUrls[provider], {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ secret: secretKey, response: input.token }).toString(),
+        body: body.toString(),
         timeout: 10000,
         retry: 0,
         redirect: 'error'

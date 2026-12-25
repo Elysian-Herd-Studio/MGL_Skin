@@ -105,7 +105,7 @@ async function confirmDelete() {
             <th>邮箱验证</th>
             <th>注册时间</th>
             <th>最近登录</th>
-            <th class="text-right">操作</th>
+            <th class="admin-users__actions text-right">操作</th>
           </tr>
         </thead>
         <tbody>
@@ -127,7 +127,7 @@ async function confirmDelete() {
             </td>
             <td>{{ formatTime(item.createdAt) }}</td>
             <td>{{ formatTime(item.lastLoginAt) }}</td>
-            <td class="text-right">
+            <td class="admin-users__actions text-right">
               <v-btn
                 size="small"
                 variant="text"
@@ -192,6 +192,11 @@ async function confirmDelete() {
 
 .admin-users__table :deep(table) {
   min-width: 960px;
+}
+
+.admin-users__actions {
+  width: 1%;
+  white-space: nowrap;
 }
 
 @media (max-width: 599.98px) {

@@ -1,4 +1,4 @@
-import type { CaptchaSettings } from '../../shared/types/captcha'
+import type { CaptchaProvider, CaptchaProviderSettings, CaptchaProviderSettingsMap, CaptchaSettings, CaptchaSettingsView } from '../../shared/types/captcha'
 import type { MailSettings, SiteSettings, SiteSettingsView } from '../../shared/types/settings'
 import { CAPTCHA_PROVIDERS, createDefaultCaptchaSettings } from '../../shared/utils/captcha'
 import { createDefaultMailSettings, isValidMailSender, isValidSiteUrl } from '../../shared/utils/settings'
@@ -39,10 +39,15 @@ export async function getSiteSettings(): Promise<SiteSettings> {
     throw createError({ statusCode: 503, statusMessage: '请先完成站点初始化', data: { code: 'SETUP_REQUIRED' } })
   }
   const settings = JSON.parse(stored) as SiteSettings
-  return { ...settings, captcha: { ...createDefaultCaptchaSettings(), ...settings.captcha } }
+  return { ...settings, captcha: normalizeCaptchaSettings(settings.captcha) }
 }
 
 export function toSiteSettingsView(settings: SiteSettings): SiteSettingsView {
+  const captchaProviders = Object.fromEntries(CAPTCHA_PROVIDERS.map(({ value }) => {
+    const provider = settings.captcha.providers[value]
+    return [value, { ...provider, secretKey: '', hasSecretKey: Boolean(provider.secretKey) }]
+  })) as CaptchaSettingsView['providers']
+
   return {
     siteUrl: settings.siteUrl,
     mail: {
@@ -52,11 +57,7 @@ export function toSiteSettingsView(settings: SiteSettings): SiteSettingsView {
       hasApiKey: Boolean(settings.mail.apiKey),
       hasSmtpPassword: Boolean(settings.mail.smtpPassword)
     },
-    captcha: {
-      ...settings.captcha,
-      secretKey: '',
-      hasSecretKey: Boolean(settings.captcha.secretKey)
-    }
+    captcha: { enabled: settings.captcha.enabled, providers: captchaProviders }
   }
 }
 
@@ -123,19 +124,76 @@ function parseMailSettings(input: unknown, previous?: MailSettings): MailSetting
   return mail
 }
 
+function normalizeCaptchaProvider(value: unknown, fallback: CaptchaProviderSettings): CaptchaProviderSettings {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return fallback
+  const body = value as Record<string, unknown>
+  return {
+    enabled: body.enabled === true,
+    siteKey: typeof body.siteKey === 'string' ? body.siteKey : '',
+    secretKey: typeof body.secretKey === 'string' ? body.secretKey : ''
+  }
+}
+
+function normalizeCaptchaSettings(value: unknown): CaptchaSettings {
+  const defaults = createDefaultCaptchaSettings()
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return defaults
+  const body = value as Record<string, unknown>
+  const providers = { ...defaults.providers }
+
+  if (body.providers && typeof body.providers === 'object' && !Array.isArray(body.providers)) {
+    const configured = body.providers as Record<string, unknown>
+    for (const { value: provider } of CAPTCHA_PROVIDERS) {
+      providers[provider] = normalizeCaptchaProvider(configured[provider], providers[provider])
+    }
+  } else {
+    const provider = CAPTCHA_PROVIDERS.find(item => item.value === body.provider)?.value
+    if (provider) {
+      providers[provider] = {
+        enabled: body.enabled === true,
+        siteKey: typeof body.siteKey === 'string' ? body.siteKey : '',
+        secretKey: typeof body.secretKey === 'string' ? body.secretKey : ''
+      }
+    }
+  }
+
+  return { enabled: body.enabled === true, providers }
+}
+
 function parseCaptchaSettings(input: unknown, previous?: CaptchaSettings): CaptchaSettings {
   if (input === undefined) return previous ?? createDefaultCaptchaSettings()
   const body = settingsObject(input)
-  const provider = CAPTCHA_PROVIDERS.find(value => value.value === body.provider)?.value
-  if (typeof body.enabled !== 'boolean' || !provider) invalidSettings('人机验证开关或服务商无效')
+  if (typeof body.enabled !== 'boolean') invalidSettings('人机验证开关无效')
 
-  const siteKey = settingsText(body.siteKey, 1024)
-  const secretKey = settingsText(body.secretKey, 4096)
-    || (previous?.provider === provider && previous.siteKey === siteKey ? previous.secretKey : '')
+  const current = previous ?? createDefaultCaptchaSettings()
+  const providersInput = body.providers && typeof body.providers === 'object' && !Array.isArray(body.providers)
+    ? body.providers as Record<string, unknown>
+    : undefined
+  const legacyProvider = CAPTCHA_PROVIDERS.find(value => value.value === body.provider)?.value
+  if (body.providers !== undefined && !providersInput) invalidSettings('验证码服务商配置格式不正确')
+  if (!providersInput && body.provider !== undefined && !legacyProvider) invalidSettings('验证码服务商无效')
 
-  if (/\s/.test(siteKey) || /\s/.test(secretKey)) invalidSettings('验证码密钥不能包含空白字符')
-  if (body.enabled && (!siteKey || !secretKey)) invalidSettings('启用人机验证前，请填写站点密钥和服务端密钥')
-  return { enabled: body.enabled, provider, siteKey, secretKey }
+  const providers = {} as CaptchaProviderSettingsMap
+  for (const { value: provider } of CAPTCHA_PROVIDERS) {
+    const previousProvider = current.providers[provider]
+    const raw = providersInput?.[provider]
+      ?? (legacyProvider === provider ? { enabled: body.enabled, siteKey: body.siteKey, secretKey: body.secretKey } : undefined)
+    const providerBody = raw === undefined ? {} : settingsObject(raw)
+    if (providerBody.enabled !== undefined && typeof providerBody.enabled !== 'boolean') invalidSettings('验证码服务商开关无效')
+
+    const enabled = providerBody.enabled ?? previousProvider.enabled
+    const siteKey = settingsText(providerBody.siteKey ?? (raw === undefined ? previousProvider.siteKey : ''), 1024)
+    const secretKey = settingsText(providerBody.secretKey ?? '', 4096)
+      || (previousProvider.siteKey === siteKey ? previousProvider.secretKey : '')
+
+    if (/\s/.test(siteKey) || /\s/.test(secretKey)) invalidSettings('验证码密钥不能包含空白字符')
+    if (enabled && (!siteKey || !secretKey)) invalidSettings('启用人机验证服务商前，请填写站点密钥和服务端密钥')
+    providers[provider] = { enabled, siteKey, secretKey }
+  }
+
+  if (body.enabled && !CAPTCHA_PROVIDERS.some(({ value }) => providers[value].enabled)) {
+    invalidSettings('启用人机验证前，请至少启用一个服务商')
+  }
+  return { enabled: body.enabled, providers }
 }
 
 export function parseSiteSettings(input: unknown, previous?: SiteSettings): SiteSettings {

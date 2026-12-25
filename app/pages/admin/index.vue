@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AdminOverview } from '../../../shared/types/settings'
 
-useSeoMeta({ title: '控制台 · MGL Skin', robots: 'noindex, nofollow' })
+useSeoMeta({ title: '管理面板 · MGL Skin', robots: 'noindex, nofollow' })
 
 const { user } = useUserSession()
 const { data, pending, error, refresh } = await useFetch<AdminOverview>('/api/admin/overview')
@@ -19,7 +19,7 @@ const mailService = computed(() => data.value
 <template>
   <div>
     <header class="mb-8">
-      <h1 class="text-h4 font-weight-bold mb-3">控制台</h1>
+      <h1 class="text-h4 font-weight-bold mb-3">管理面板</h1>
       <p class="text-body-1 text-medium-emphasis">{{ user?.username }}，在这里管理站点、用户和邮件服务。</p>
     </header>
 

@@ -89,7 +89,7 @@ async function submit() {
       <v-card class="mb-6">
         <v-card-text class="pa-4 pa-sm-6">
           <h2 class="text-h6 mb-2">管理员账户</h2>
-          <p class="text-body-2 text-medium-emphasis mb-6">使用邮箱与密码登录控制台。此账户无需再次验证邮箱。</p>
+          <p class="text-body-2 text-medium-emphasis mb-6">使用邮箱与密码登录管理面板。此账户无需再次验证邮箱。</p>
           <v-row>
             <v-col cols="12" sm="6">
               <v-text-field
@@ -141,7 +141,7 @@ async function submit() {
       <v-card class="mb-6">
         <v-card-text class="pa-4 pa-sm-6">
           <h2 class="text-h6 mb-2">站点与邮件</h2>
-          <p class="text-body-2 text-medium-emphasis mb-6">用于发送邮箱验证和密码重置邮件。完成后可在控制台修改配置并发送测试邮件。</p>
+          <p class="text-body-2 text-medium-emphasis mb-6">用于发送邮箱验证和密码重置邮件。完成后可在管理面板修改配置并发送测试邮件。</p>
           <v-text-field
             v-model="settings.siteUrl"
             label="站点对外地址"
@@ -158,7 +158,7 @@ async function submit() {
       </v-card>
 
       <FormAlert :message="error" type="error" />
-      <v-btn type="submit" color="primary" size="large" :loading="loading" block>完成初始化并进入控制台</v-btn>
+      <v-btn type="submit" color="primary" size="large" :loading="loading" block>完成初始化并进入管理面板</v-btn>
     </v-form>
   </div>
 </template>
