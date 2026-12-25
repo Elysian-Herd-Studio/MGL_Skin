@@ -6,11 +6,7 @@ defineProps<{
 </script>
 
 <template>
-  <v-card max-width="440" width="100%">
-    <v-card-item>
-      <v-card-title class="text-h5">{{ title }}</v-card-title>
-      <v-card-subtitle v-if="subtitle">{{ subtitle }}</v-card-subtitle>
-    </v-card-item>
+  <v-card :title="title" :subtitle="subtitle" max-width="440" width="100%" class="auth-card">
     <v-card-text>
       <slot />
     </v-card-text>
@@ -19,3 +15,10 @@ defineProps<{
     </v-card-actions>
   </v-card>
 </template>
+
+<style scoped>
+.auth-card :deep(.v-card-title) {
+  font-size: 1.5rem;
+  line-height: 2rem;
+}
+</style>

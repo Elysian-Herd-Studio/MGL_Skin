@@ -6,10 +6,14 @@ const theme = useTheme()
 const logoSrc = computed(() => theme.current.value.dark ? '/logo-light.svg' : '/logo.svg')
 
 const { loggedIn, user, clear } = useUserSession()
-const { smAndDown } = useDisplay()
+const { mobile } = useDisplay()
 const toast = useToast()
+const appBarVisible = ref(true)
 const loggingOut = ref(false)
-const mobileMenuOpen = ref(false)
+const navDrawerOpen = useCookie<boolean>('mgl-skin-nav-drawer', {
+  default: () => !mobile.value,
+  maxAge: 60 * 60 * 24 * 365
+})
 const menuButton = ref<{ $el: HTMLButtonElement } | null>(null)
 const mobileNavigation = ref<HTMLElement | null>(null)
 const route = useRoute()
@@ -31,11 +35,6 @@ const accountNavigation = computed(() => [
   { to: '/account', title: '个人资料', active: activeItems.value.account, icon: activeItems.value.account ? 'mdi-account-details' : 'mdi-account-details-outline' },
   { to: '/my-skins', title: '我的皮肤', active: activeItems.value.skins, icon: activeItems.value.skins ? 'mdi-image-multiple' : 'mdi-image-multiple-outline' }
 ])
-const authNavigation = computed(() => [
-  { to: '/?auth=login', title: '登录', active: activeItems.value.login, icon: activeItems.value.login ? 'mdi-account-arrow-right' : 'mdi-account-arrow-right-outline' },
-  { to: '/?auth=register', title: '注册', active: activeItems.value.register, icon: activeItems.value.register ? 'mdi-account-plus' : 'mdi-account-plus-outline' }
-])
-const mobileItems = computed(() => [...mainNavigation.value, ...(loggedIn.value ? accountNavigation.value : authNavigation.value)])
 const themeMode = useThemeMode()
 const themeOptions: Record<ThemeMode, { label: string, icon: string }> = {
   light: { label: '浅色', icon: 'mdi-weather-sunny' },
@@ -46,28 +45,36 @@ const nextThemeMode = computed(() => THEME_MODES[(THEME_MODES.indexOf(themeMode.
 const themeButtonLabel = computed(() => `当前主题：${themeOptions[themeMode.value].label}，点击切换为${themeOptions[nextThemeMode.value].label}`)
 
 useHead(() => ({
-  htmlAttrs: { class: mobileMenuOpen.value ? 'mobile-navigation-open' : '' }
+  htmlAttrs: { class: mobile.value && navDrawerOpen.value ? 'mobile-navigation-open' : '' }
 }))
 
-watch([() => route.fullPath, loggedIn, smAndDown], () => {
-  mobileMenuOpen.value = false
+watch([() => route.fullPath, loggedIn], () => {
+  if (mobile.value) navDrawerOpen.value = false
 })
 
-watch(mobileMenuOpen, async (open) => {
-  if (open) {
+watch(mobile, (isMobile) => {
+  if (!isMobile) appBarVisible.value = true
+})
+
+watch(navDrawerOpen, async (open) => {
+  if (open && mobile.value) {
     await nextTick()
-    if (mobileMenuOpen.value) mobileNavigation.value?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true })
-  } else if (smAndDown.value && mobileNavigation.value?.contains(document.activeElement)) {
+    if (navDrawerOpen.value) mobileNavigation.value?.querySelector<HTMLElement>('a[href], button, [tabindex]:not([tabindex="-1"])')?.focus({ preventScroll: true })
+  } else if (!open && mobile.value && mobileNavigation.value?.contains(document.activeElement)) {
     menuButton.value?.$el.focus({ preventScroll: true })
   }
 })
+
+function closeNavigationOnMobile() {
+  if (mobile.value) navDrawerOpen.value = false
+}
 
 async function logout() {
   if (loggingOut.value) return
   loggingOut.value = true
   try {
     await clear()
-    mobileMenuOpen.value = false
+    navDrawerOpen.value = false
     toast.success('已退出登录')
     await navigateTo('/')
   } catch (cause) {
@@ -79,60 +86,21 @@ async function logout() {
 </script>
 
 <template>
-  <v-navigation-drawer
-    v-if="smAndDown"
-    id="mobile-navigation"
-    v-model="mobileMenuOpen"
-    temporary
-    retain-focus
-    capture-focus
-    touchless
-    width="288"
-    class="app-navigation d-md-none"
-    aria-label="站点导航"
-    @keydown.esc.stop.prevent="mobileMenuOpen = false"
+  <v-app-bar
+    v-model="appBarVisible"
+    class="app-header"
+    :scroll-behavior="mobile ? 'hide' : undefined"
+    :scroll-threshold="64"
   >
-    <div ref="mobileNavigation" class="pt-4">
-      <div v-if="loggedIn" class="app-navigation__user d-flex align-center ga-3 px-4 pb-4">
-        <UserAvatar :src="user?.avatarUrl" :name="user?.username" :size="40" class="flex-shrink-0" />
-        <span class="text-body-1 font-weight-medium">{{ user?.username }}</span>
-      </div>
-      <v-list nav color="primary" class="pa-3">
-        <v-list-item
-          v-for="item in mobileItems"
-          :key="item.to"
-          :to="item.to"
-          :title="item.title"
-          :active="item.active"
-          :prepend-icon="item.icon"
-          rounded="xl"
-          @click="mobileMenuOpen = false"
-        />
-        <template v-if="loggedIn">
-          <v-divider class="my-3" />
-          <v-list-item
-            prepend-icon="mdi-account-arrow-left-outline"
-            title="退出登录"
-            rounded="xl"
-            :disabled="loggingOut"
-            @click="logout"
-          />
-        </template>
-      </v-list>
-    </div>
-  </v-navigation-drawer>
-
-  <v-app-bar density="comfortable" class="app-header">
-    <v-btn
+    <v-app-bar-nav-icon
       ref="menuButton"
-      icon="mdi-menu"
-      variant="text"
-      class="d-md-none mr-2"
-      :aria-label="mobileMenuOpen ? '关闭导航' : '打开导航'"
-      :aria-expanded="mobileMenuOpen"
-      aria-controls="mobile-navigation"
-      @click="mobileMenuOpen = !mobileMenuOpen"
-      @keydown.esc.stop.prevent="mobileMenuOpen = false"
+      :icon="navDrawerOpen ? 'mdi-menu-open' : 'mdi-menu'"
+      class="mr-2"
+      :aria-label="navDrawerOpen ? '关闭导航' : '打开导航'"
+      :aria-expanded="navDrawerOpen"
+      aria-controls="site-navigation"
+      @click="navDrawerOpen = !navDrawerOpen"
+      @keydown.esc.stop.prevent="navDrawerOpen = false"
     />
     <div class="app-header__brand">
       <NuxtLink to="/" class="app-header__logo" aria-label="MGL Skin 首页">
@@ -141,35 +109,28 @@ async function logout() {
       <v-btn
         type="button"
         variant="text"
-        size="small"
-        :icon="themeOptions[themeMode].icon"
+        icon
         :aria-label="themeButtonLabel"
         :title="themeButtonLabel"
         @click="themeMode = nextThemeMode"
-      />
+      >
+        <v-icon :icon="themeOptions[themeMode].icon" />
+      </v-btn>
     </div>
 
     <v-spacer />
 
-    <nav class="app-header__actions d-none d-md-flex" aria-label="站点导航">
-      <template v-if="loggedIn">
-        <v-btn
-          v-for="item in mainNavigation"
-          :key="item.to"
-          :to="item.to"
-          variant="text"
-          :active="item.active"
-          :prepend-icon="item.icon"
-        >{{ item.title }}</v-btn>
-        <v-menu>
-          <template #activator="{ props }">
-            <v-btn v-bind="props" variant="text">
-              <template #prepend>
-                <UserAvatar :src="user?.avatarUrl" :name="user?.username" :size="28" />
-              </template>
-              {{ user?.username }}
-            </v-btn>
-          </template>
+    <template v-if="loggedIn">
+      <v-menu location="bottom end">
+        <template #activator="{ props }">
+          <v-btn v-bind="props" variant="text" class="app-header__account">
+            <template #prepend>
+              <UserAvatar :src="user?.avatarUrl" :name="user?.username" :size="28" />
+            </template>
+            <span v-if="!mobile">{{ user?.username }}</span>
+          </v-btn>
+        </template>
+        <v-card>
           <v-list>
             <v-list-item
               v-for="item in accountNavigation"
@@ -181,31 +142,86 @@ async function logout() {
             />
             <v-list-item prepend-icon="mdi-account-arrow-left-outline" title="退出登录" :disabled="loggingOut" @click="logout" />
           </v-list>
-        </v-menu>
-      </template>
+        </v-card>
+      </v-menu>
+    </template>
+    <template v-else>
+      <v-btn to="/?auth=login" variant="text" :active="activeItems.login">登录</v-btn>
+      <v-btn v-if="!mobile" to="/?auth=register" variant="text" :active="activeItems.register">注册</v-btn>
+    </template>
+  </v-app-bar>
 
-      <template v-else>
-        <v-btn
-          v-for="item in authNavigation"
+  <v-navigation-drawer
+    id="site-navigation"
+    v-model="navDrawerOpen"
+    :temporary="mobile"
+    :retain-focus="mobile"
+    :capture-focus="mobile"
+    :touchless="mobile"
+    width="256"
+    class="app-navigation sidebar-bg border-0"
+    aria-label="站点导航"
+    @keydown.esc.stop.prevent="navDrawerOpen = false"
+  >
+    <div ref="mobileNavigation" class="pt-2">
+      <v-list-item
+        :to="loggedIn ? '/account' : '/?auth=login'"
+        :title="user?.username || '游客'"
+        :subtitle="loggedIn ? '个人资料与皮肤库' : '登录后管理你的皮肤'"
+        :active="false"
+        color="primary"
+        class="site-nav-profile mt-2 me-2 rounded-lg rounded-ts-0 rounded-bs-0 py-1"
+        lines="two"
+        @click="closeNavigationOnMobile"
+      >
+        <template #prepend>
+          <UserAvatar :src="user?.avatarUrl" :name="user?.username" :size="40" />
+        </template>
+      </v-list-item>
+      <v-divider class="mt-2" />
+      <v-list density="comfortable" nav color="primary" class="site-nav-list">
+        <template v-if="loggedIn">
+          <v-list-subheader>用户</v-list-subheader>
+          <v-list-item
+            v-for="item in accountNavigation"
+            :key="item.to"
+            :to="item.to"
+            :title="item.title"
+            :active="item.active"
+            :prepend-icon="item.icon"
+            class="ps-4"
+            rounded="e-xl"
+            @click="closeNavigationOnMobile"
+          />
+          <v-list-item
+            prepend-icon="mdi-account-arrow-left-outline"
+            title="退出登录"
+            class="ps-4"
+            rounded="e-xl"
+            :disabled="loggingOut"
+            @click="logout"
+          />
+          <v-divider class="my-2" />
+        </template>
+        <v-list-item
+          v-for="item in mainNavigation"
           :key="item.to"
           :to="item.to"
-          variant="text"
+          :title="item.title"
           :active="item.active"
           :prepend-icon="item.icon"
-        >{{ item.title }}</v-btn>
-      </template>
-    </nav>
-  </v-app-bar>
+          class="ps-4"
+          rounded="e-xl"
+          @click="closeNavigationOnMobile"
+        />
+      </v-list>
+    </div>
+  </v-navigation-drawer>
 </template>
 
 <style scoped>
 .app-header :deep(.v-toolbar__content) {
-  padding-inline: var(--site-gutter);
-}
-
-.app-header__actions {
-  align-items: center;
-  gap: 8px;
+  padding-inline: 5%;
 }
 
 .app-header__brand {
@@ -224,18 +240,40 @@ async function logout() {
 .app-header__logo img {
   display: block;
   width: auto;
-  height: 20px;
+  height: 25px;
+}
+
+.app-header__account {
+  max-width: min(260px, 32vw);
 }
 
 .app-navigation {
   max-width: calc(100vw - 32px);
 }
 
-.app-navigation__user {
-  overflow-wrap: anywhere;
+.site-nav-list.v-list--nav {
+  padding-inline-start: 0;
+}
+
+.site-nav-list :deep(.v-list-subheader) {
+  --indent-padding: 0px;
+}
+
+.site-nav-list :deep(.v-divider) {
+  margin-inline-start: 8px;
+}
+
+.sidebar-bg {
+  background-color: rgb(var(--v-theme-app-header));
 }
 
 .app-navigation + .v-navigation-drawer__scrim {
   position: fixed;
+}
+
+@media (max-width: 599.98px) {
+  .app-header__logo img {
+    height: 20px;
+  }
 }
 </style>

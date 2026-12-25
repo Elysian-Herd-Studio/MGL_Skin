@@ -16,6 +16,7 @@ const searchInput = ref<string | null>('')
 const appliedSearch = ref('')
 const page = ref(1)
 const action = ref<SkinAction | null>(null)
+const actionTitle = computed(() => action.value?.type === 'delete' ? '删除皮肤' : '重命名皮肤')
 const nameInput = ref('')
 const busy = ref(false)
 const actionError = ref('')
@@ -242,10 +243,9 @@ async function toggleVisibility(preset: SkinPreset) {
       class="mt-6"
     />
 
-    <v-dialog :model-value="Boolean(action)" :persistent="busy" max-width="480" aria-labelledby="skin-action-title" @update:model-value="closeAction">
-      <v-card>
+    <v-dialog :model-value="Boolean(action)" :persistent="busy" max-width="480" :aria-label="actionTitle" @update:model-value="closeAction">
+      <v-card :title="actionTitle">
         <v-form @submit.prevent="submitAction">
-          <v-card-title id="skin-action-title">{{ action?.type === 'delete' ? '删除皮肤' : '重命名皮肤' }}</v-card-title>
           <v-card-text>
             <div aria-live="polite">
               <FormAlert :message="actionError" type="error" />

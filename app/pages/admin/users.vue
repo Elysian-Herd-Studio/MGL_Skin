@@ -165,9 +165,8 @@ async function confirmDelete() {
       </v-card-actions>
     </v-card>
 
-    <v-dialog :model-value="Boolean(deleteTarget)" max-width="420" @update:model-value="deleteTarget = null">
-      <v-card>
-        <v-card-title>删除用户</v-card-title>
+    <v-dialog :model-value="Boolean(deleteTarget)" max-width="420" aria-label="删除用户" @update:model-value="deleteTarget = null">
+      <v-card title="删除用户">
         <v-card-text>
           确定要删除用户「{{ deleteTarget?.username }}」吗？该操作不可撤销。
         </v-card-text>

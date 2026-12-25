@@ -36,12 +36,16 @@ export default defineNuxtConfig({
       prefixComposables: ['useLayout']
     },
     vuetifyOptions: {
+      display: {
+        mobileBreakpoint: 'lg'
+      },
       theme: {
         defaultTheme: 'system',
         themes: {
           light: {
             colors: {
               'app-header': '#EEEEEE',
+              'nav-surface': '#F8F8FC',
               'surface-container': '#F5F5F5',
               'preview-center': '#FFFFFF',
               'preview-edge': '#F1F0F7'
@@ -50,6 +54,7 @@ export default defineNuxtConfig({
           dark: {
             colors: {
               'app-header': '#1E1E24',
+              'nav-surface': '#25252D',
               'surface-container': '#25252D',
               'preview-center': '#30303C',
               'preview-edge': '#1B1B24'
@@ -73,6 +78,48 @@ export default defineNuxtConfig({
           elevation: 0
         },
         VField: {
+          rounded: 'xl'
+        },
+        VTextField: {
+          rounded: 'xl',
+          variant: 'solo-filled',
+          flat: true
+        },
+        VSelect: {
+          rounded: 'xl',
+          variant: 'solo-filled',
+          flat: true,
+          menuProps: { scrollStrategy: 'reposition' }
+        },
+        VCombobox: {
+          rounded: 'xl',
+          variant: 'solo-filled',
+          flat: true,
+          menuProps: { scrollStrategy: 'reposition' }
+        },
+        VAutocomplete: {
+          menuProps: { scrollStrategy: 'reposition' }
+        },
+        VFileInput: {
+          rounded: 'xl',
+          variant: 'solo-filled',
+          flat: true
+        },
+        VMenu: {
+          scrollStrategy: 'close',
+          VCard: { rounded: null, elevation: 1 },
+          VList: { bgColor: null },
+          VListItem: { rounded: 'lg' }
+        },
+        VTextarea: {
+          rounded: 'xl',
+          variant: 'solo-filled',
+          flat: true
+        },
+        VList: {
+          bgColor: 'transparent'
+        },
+        VListItem: {
           rounded: 'xl'
         }
       },

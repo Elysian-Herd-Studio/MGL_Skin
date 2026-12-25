@@ -55,6 +55,7 @@ async function onSuccess() {
     :retain-focus="!captchaActive"
     :capture-focus="!captchaActive"
     :close-on-back="false"
+    :aria-label="title"
     @update:model-value="onModelValue"
     @after-leave="onAfterLeave"
   >

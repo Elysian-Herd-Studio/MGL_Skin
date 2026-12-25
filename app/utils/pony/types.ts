@@ -65,10 +65,35 @@ export interface StyleDefinition {
   parts: Partial<Record<'front' | 'back' | 'tail', StylePartDefinition>>
 }
 
+export interface StyleSurfacePart {
+  channel: number
+  uv: Array<[number, number]>
+}
+
+export interface StyleSurfaceFace {
+  cube: number
+  face: Face
+  uv_bounds: [number, number, number, number]
+  parts: StyleSurfacePart[]
+}
+
+export interface StyleSurfaceBone {
+  cube_count: number
+  faces: StyleSurfaceFace[]
+}
+
+export interface StyleSurfaces {
+  version: number
+  texture_width: number
+  texture_height: number
+  bones: Record<string, StyleSurfaceBone>
+}
+
 export interface PonyStyleAssets {
   geometry: Geometry
   definition: StyleDefinition
   dye: DyeMask
+  surfaces: StyleSurfaces
   texture: ImageData
 }
 

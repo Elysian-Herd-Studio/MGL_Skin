@@ -1,4 +1,4 @@
-import type { Animation, DyeMask, Geometry, PonyAssets, PonyStyleAssets, StyleDefinition } from './types'
+import type { Animation, DyeMask, Geometry, PonyAssets, PonyStyleAssets, StyleDefinition, StyleSurfaces } from './types'
 
 const assets = new Map<string, Promise<PonyAssets>>()
 const masks = new Map<string, Promise<DyeMask>>()
@@ -57,16 +57,18 @@ function loadImage(url: string): Promise<ImageData> {
 }
 
 async function loadStyle(baseURL: string, id: string): Promise<PonyStyleAssets> {
-  const [model, definition, dye, texture] = await Promise.all([
+  const [model, definition, dye, surfaces, texture] = await Promise.all([
     loadJson<{ bones: Geometry['bones'] }>(assetUrl(baseURL, `styles/${id}/model.json`)),
     loadJson<StyleDefinition>(assetUrl(baseURL, `styles/${id}/style.json`)),
     loadJson<DyeMask>(assetUrl(baseURL, `styles/${id}/dye.json`)),
+    loadJson<StyleSurfaces>(assetUrl(baseURL, `styles/${id}/surfaces.json`)),
     loadImage(assetUrl(baseURL, `styles/${id}/texture.png`))
   ])
   return {
     geometry: { description: { texture_width: 128, texture_height: 128 }, bones: model.bones },
     definition,
     dye,
+    surfaces,
     texture
   }
 }

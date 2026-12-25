@@ -2,7 +2,7 @@ import { Box3, Group, Mesh, type ShaderMaterial } from 'three'
 import type { PonyConfig } from '../../../shared/utils/pony'
 import { createPonyAnimator } from './animation'
 import { loadPonyAssets } from './assets'
-import { appendCube, bonePivot, boneRotation, buildGeometry, type GeometryBuffer } from './geometry'
+import { appendCube, appendSurfaceCube, bonePivot, boneRotation, buildGeometry, type GeometryBuffer } from './geometry'
 import { createPonyMaterials } from './materials'
 import type { Bone } from './types'
 
@@ -82,6 +82,27 @@ export async function createPonyModel(config: PonyConfig, baseURL: string) {
     root.traverseVisible((object) => {
       const definition = definitions.get(object.name)
       if (!definition?.cubes) return
+      const surface = materials.surfaceManeMaterial(definition.name)
+      if (surface?.bone.cube_count === definition.cubes.length) {
+        const surfaceBuffer: GeometryBuffer = { positions: [], uvs: [], indices: [] }
+        const hasSurfaceGeometry = definition.cubes.every((cube, cubeIndex) => appendSurfaceCube(
+          surfaceBuffer,
+          cube,
+          bonePivot(definition.pivot),
+          assets.geometry.description.texture_width,
+          assets.geometry.description.texture_height,
+          cubeIndex,
+          surface.bone.faces,
+          surface.channelSlots,
+          definition.inflate
+        ))
+        if (hasSurfaceGeometry) {
+          const mesh = new Mesh(buildGeometry(surfaceBuffer), surface.material)
+          mesh.renderOrder = surface.material.userData.renderOrder
+          object.add(mesh)
+          return
+        }
+      }
       const buffers = new Map<ShaderMaterial, GeometryBuffer>()
       for (const [cubeIndex, cube] of definition.cubes.entries()) {
         const material = materials.get(definition.name, cube, cubeIndex)

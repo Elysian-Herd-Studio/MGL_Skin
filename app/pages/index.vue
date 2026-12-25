@@ -70,21 +70,23 @@ const presets = computed(() => (data.value?.items ?? []).map(item => ({
               :aria-label="selectedKind ? `过滤器：${selectedKind}` : '过滤器：全部类型'"
             >过滤器<span v-if="selectedKind" class="ml-1">(1)</span></v-btn>
           </template>
-          <v-list :selected="[selectedKind]" min-width="220" rounded="xl" density="comfortable" color="primary">
-            <v-list-subheader>小马类型</v-list-subheader>
-            <v-list-item
-              v-for="option in kindOptions"
-              :key="option.value"
-              :value="option.value"
-              :title="option.title"
-              :active="selectedKind === option.value"
-              @click="selectedKind = option.value"
-            >
-              <template #append>
-                <v-icon v-if="selectedKind === option.value" icon="mdi-check" size="18" />
-              </template>
-            </v-list-item>
-          </v-list>
+          <v-card min-width="220">
+            <v-list :selected="[selectedKind]" rounded="xl" density="comfortable" color="primary">
+              <v-list-subheader>小马类型</v-list-subheader>
+              <v-list-item
+                v-for="option in kindOptions"
+                :key="option.value"
+                :value="option.value"
+                :title="option.title"
+                :active="selectedKind === option.value"
+                @click="selectedKind = option.value"
+              >
+                <template #append>
+                  <v-icon v-if="selectedKind === option.value" icon="mdi-check" size="18" />
+                </template>
+              </v-list-item>
+            </v-list>
+          </v-card>
         </v-menu>
       </form>
     </header>

@@ -11,6 +11,7 @@ const eyeBones = new Set(['CommonFace', 'Style02CommonFace', 'Style03CommonFace'
 const pupilBone = /^[lr]eye[23]?$/
 const partNames = { frontMane: 'FRONT', backMane: 'BACK', tail: 'TAIL' } as const
 const stylePartNames = { frontMane: 'front', backMane: 'back', tail: 'tail' } as const
+const styleSuffixes = { frontMane: 'FrontMane', backMane: 'BackMane', tail: 'Tail' } as const
 const bodyColors: Record<string, keyof PonyConfig> = {
   Body: 'bodyColor', Neck: 'neckColor', Head: 'headColor', Nose: 'noseColor',
   LeftEar: 'leftEarColor', RightEar: 'rightEarColor', Horn: 'hornColor'
@@ -61,6 +62,36 @@ function textureFrom(source: ImageData, map?: (color: number, x: number, y: numb
   return texture
 }
 
+function textureFromSurfacePalette(source: ImageData, colors: number[], ramps: Uint32Array[], legacy: boolean) {
+  const columns = colors.length
+  const width = source.width * columns
+  const pixels = new Uint8Array(source.data.length * columns)
+  for (let y = 0; y < source.height; y++) {
+    for (let x = 0; x < source.width; x++) {
+      const sourceOffset = (y * source.width + x) * 4
+      const alpha = source.data[sourceOffset + 3]!
+      if (!alpha) continue
+      const original = source.data[sourceOffset]! << 16 | source.data[sourceOffset + 1]! << 8 | source.data[sourceOffset + 2]!
+      for (let slot = 0; slot < columns; slot++) {
+        const color = legacy ? tint(original, colors[slot]!) : recolor(original, ramps[slot]!)
+        const targetOffset = (y * width + slot * source.width + x) * 4
+        pixels[targetOffset] = color >> 16 & 255
+        pixels[targetOffset + 1] = color >> 8 & 255
+        pixels[targetOffset + 2] = color & 255
+        pixels[targetOffset + 3] = alpha
+      }
+    }
+  }
+  const texture = new DataTexture(pixels, width, source.height)
+  texture.flipY = false
+  texture.magFilter = NearestFilter
+  texture.minFilter = NearestFilter
+  texture.generateMipmaps = false
+  texture.colorSpace = NoColorSpace
+  texture.needsUpdate = true
+  return texture
+}
+
 function channelsFor(mask: DyeMask, part: ManePart) {
   const channels = new Uint8Array(mask.texture_width * mask.texture_height)
   for (const region of mask.regions) {
@@ -98,9 +129,9 @@ function isSclera(cube: Cube) {
 }
 
 function styleIdForBone(name: string, part: ManePart) {
-  const suffix = part === 'frontMane' ? 'FrontMane' : part === 'backMane' ? 'BackMane' : 'Tail'
-  const match = new RegExp(`^Style(\d{2})${suffix}`).exec(name)
-  return match?.[1]
+  const match = /^Style(\d{2})(FrontMane|BackMane|Tail)/.exec(name)
+  if (!match || match[2] !== styleSuffixes[part]) return undefined
+  return match[1]
 }
 
 function bodyPatternZone(pattern: string, x: number, y: number) {
@@ -268,6 +299,37 @@ export async function createPonyMaterials(config: PonyConfig, assets: PonyAssets
     }))
   }
 
+  function surfaceManeMaterial(name: string) {
+    if (!dyeEnabled) return null
+    const match = /^Style(\d{2})(FrontMane|BackMane|Tail)/.exec(name)
+    if (!match) return null
+    const part: ManePart = match[2] === 'FrontMane' ? 'frontMane' : match[2] === 'BackMane' ? 'backMane' : 'tail'
+    const style = assets.styles[match[1]!]
+    const bone = style?.surfaces.bones[name]
+    const source = style?.texture
+    if (!style || !bone || !source || style.surfaces.version !== 1
+      || style.surfaces.texture_width !== source.width || style.surfaces.texture_height !== source.height) return null
+
+    const slots = style.definition.parts[stylePartNames[part]]?.slots
+    const channelSlots = Array.from({ length: 6 }, (_, index) => (slots?.[index] ?? index + 1) - 1)
+    if (channelSlots.some(slot => !Number.isInteger(slot) || slot < 0 || slot > 5)) return null
+
+    const linked = part !== 'frontMane' && config[`${part}ColorLocked`]
+    const palettePart = linked ? 'frontMane' : part
+    const base = rgb(config[`${palettePart}Color`])
+    const shadow = config[`${palettePart}ShadowColorLocked`] ? automaticShadow(base) : rgb(config[`${palettePart}ShadowColor`])
+    const highlight = config[`${palettePart}HighlightColorLocked`] ? automaticHighlight(base) : rgb(config[`${palettePart}HighlightColor`])
+    const baseRamp = colorRamp(base, shadow, highlight)
+    const colors = config[`${part}DyeColors`].map(color => color ? rgb(color) : base)
+    const ramps = colors.map(color => color === base ? baseRamp : colorRamp(color))
+    const key = `mane-surface:${part}:${match[1]}:${base}:${config.maneShadingMode}:${shadow}:${highlight}:${colors.join(',')}`
+    return {
+      material: material(key, () => textureFromSurfacePalette(source, colors, ramps, config.maneShadingMode === 'legacy')),
+      bone,
+      channelSlots
+    }
+  }
+
   function bodyMaterial(name: string, cube: Cube, cubeIndex: number) {
     const field = bodyColors[name]
       ?? (/^L(?:Front|ForeLeg)/.test(name) ? 'leftFrontLimbColor'
@@ -345,6 +407,7 @@ export async function createPonyMaterials(config: PonyConfig, assets: PonyAssets
   }
 
   return {
+    surfaceManeMaterial,
     get(name: string, cube: Cube, cubeIndex = 0) {
       if (pupilBone.test(name)) return eyeMaterial(cube, 'pupil')
       if (eyeBones.has(name)) return eyeMaterial(cube, isSclera(cube) ? 'mask' : 'eye')
