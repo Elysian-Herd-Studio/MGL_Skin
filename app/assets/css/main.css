@@ -6,6 +6,25 @@
   min-width: 0;
 }
 
+.site-main-container {
+  padding-inline: 0;
+}
+
+:root {
+  --site-layout-gutter-ratio: 0.15;
+  --site-layout-gutter-fixed: 20px;
+}
+
+.site-layout-px {
+  padding-inline: calc(100% * var(--site-layout-gutter-ratio));
+}
+
+@media (max-width: 839.98px) {
+  .site-layout-px {
+    padding-inline: var(--site-layout-gutter-fixed);
+  }
+}
+
 .mobile-navigation-open {
   overflow: hidden;
   overscroll-behavior: none;
