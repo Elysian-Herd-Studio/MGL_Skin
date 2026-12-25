@@ -1,4 +1,4 @@
-import type { Animation, DyeMask, Geometry, PonyAssets } from './types'
+import type { Animation, DyeMask, Geometry, PonyAssets, PonyStyleAssets, StyleDefinition } from './types'
 
 const assets = new Map<string, Promise<PonyAssets>>()
 const masks = new Map<string, Promise<DyeMask>>()
@@ -11,6 +11,18 @@ async function loadJson<T>(url: string): Promise<T> {
   const response = await fetch(url, { signal: AbortSignal.timeout(20_000) })
   if (!response.ok) throw new Error('模型资源加载失败')
   return response.json()
+}
+
+async function loadFirstJson<T>(urls: string[]) {
+  let error: unknown
+  for (const url of urls) {
+    try {
+      return await loadJson<T>(url)
+    } catch (failure) {
+      error = failure
+    }
+  }
+  throw error instanceof Error ? error : new Error('模型资源加载失败')
 }
 
 function loadImage(url: string): Promise<ImageData> {
@@ -44,18 +56,39 @@ function loadImage(url: string): Promise<ImageData> {
   })
 }
 
+async function loadStyle(baseURL: string, id: string): Promise<PonyStyleAssets> {
+  const [model, definition, dye, texture] = await Promise.all([
+    loadJson<{ bones: Geometry['bones'] }>(assetUrl(baseURL, `styles/${id}/model.json`)),
+    loadJson<StyleDefinition>(assetUrl(baseURL, `styles/${id}/style.json`)),
+    loadJson<DyeMask>(assetUrl(baseURL, `styles/${id}/dye.json`)),
+    loadImage(assetUrl(baseURL, `styles/${id}/texture.png`))
+  ])
+  return {
+    geometry: { description: { texture_width: 128, texture_height: 128 }, bones: model.bones },
+    definition,
+    dye,
+    texture
+  }
+}
+
 export function loadPonyAssets(baseURL: string) {
   let pending = assets.get(baseURL)
   if (!pending) {
     pending = Promise.all([
       loadJson<{ 'minecraft:geometry': Geometry[] }>(assetUrl(baseURL, 'geo/mare_geo.json')),
-      loadJson<{ animations: Record<string, Animation> }>(assetUrl(baseURL, 'animations/mare_animation.json')),
+      loadFirstJson<{ animations: Record<string, Animation> }>([
+        assetUrl(baseURL, 'animations/mare.animation.json'),
+        assetUrl(baseURL, 'animations/mare_animation.json')
+      ]),
       loadImage(assetUrl(baseURL, 'textures/entity/base.png')),
-      loadImage(assetUrl(baseURL, 'textures/entity/mane.png'))
-    ]).then(([model, animation, base, mane]) => {
+      loadImage(assetUrl(baseURL, 'textures/entity/mane.png')),
+      loadJson<{ version: number, styles: string[] }>(assetUrl(baseURL, 'styles/index.json'))
+    ]).then(async ([model, animation, base, mane, index]) => {
       const geometry = model['minecraft:geometry'][0]
       if (!geometry?.bones.length) throw new Error('模型数据无效')
-      return { geometry, animations: animation.animations, base, mane }
+      if (index.version !== 1 || !Array.isArray(index.styles) || !index.styles.length) throw new Error('款式清单无效')
+      const styles = await Promise.all(index.styles.map(async id => [id, await loadStyle(baseURL, id)] as const))
+      return { geometry, animations: animation.animations, base, mane, styles: Object.fromEntries(styles) }
     }).catch((error) => {
       assets.delete(baseURL)
       throw error
@@ -66,10 +99,13 @@ export function loadPonyAssets(baseURL: string) {
 }
 
 export function loadDyeMask(style: string, baseURL: string) {
-  const url = assetUrl(baseURL, `mane_dyes/${style === '01' ? 'stripe01' : `style${style}`}.json`)
+  const url = assetUrl(baseURL, `styles/${style}/dye.json`)
   let pending = masks.get(url)
   if (!pending) {
-    pending = loadJson<DyeMask>(url).catch((error) => {
+    pending = loadFirstJson<DyeMask>([
+      url,
+      assetUrl(baseURL, `mane_dyes/${style === '01' ? 'stripe01' : `style${style}`}.json`)
+    ]).catch((error) => {
       masks.delete(url)
       throw error
     })

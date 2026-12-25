@@ -5,11 +5,12 @@ import {
 import { decodeCutieMark, type ManePart, type PonyConfig } from '../../../shared/utils/pony'
 import { loadDyeMask } from './assets'
 import { automaticHighlight, automaticShadow, colorRamp, recolor, recolorEye, remapIris, rgb, tint } from './palette'
-import type { Cube, DyeMask, PonyAssets } from './types'
+import type { Cube, DyeMask, PonyAssets, StyleDefinition } from './types'
 
 const eyeBones = new Set(['CommonFace', 'Style02CommonFace', 'Style03CommonFace', 'Smeile', 'Style03Smile', 'Angry', 'close', 'ScrunchedEyes', 'shut'])
 const pupilBone = /^[lr]eye[23]?$/
 const partNames = { frontMane: 'FRONT', backMane: 'BACK', tail: 'TAIL' } as const
+const stylePartNames = { frontMane: 'front', backMane: 'back', tail: 'tail' } as const
 const bodyColors: Record<string, keyof PonyConfig> = {
   Body: 'bodyColor', Neck: 'neckColor', Head: 'headColor', Nose: 'noseColor',
   LeftEar: 'leftEarColor', RightEar: 'rightEarColor', Horn: 'hornColor'
@@ -72,6 +73,12 @@ function channelsFor(mask: DyeMask, part: ManePart) {
   return channels
 }
 
+function slotForChannel(definition: StyleDefinition | undefined, part: ManePart, channel: number) {
+  if (channel <= 0) return 0
+  const slots = definition?.parts[stylePartNames[part]]?.slots
+  return slots?.[channel - 1] ?? channel
+}
+
 function isPupil(cube: Cube) {
   if (!Array.isArray(cube.uv)) return false
   const [u, v] = cube.uv
@@ -90,15 +97,110 @@ function isSclera(cube: Cube) {
     && Math.min(v, v + h) >= 62 && Math.max(v, v + h) <= 63
 }
 
+function styleIdForBone(name: string, part: ManePart) {
+  const suffix = part === 'frontMane' ? 'FrontMane' : part === 'backMane' ? 'BackMane' : 'Tail'
+  const match = new RegExp(`^Style(\d{2})${suffix}`).exec(name)
+  return match?.[1]
+}
+
+function bodyPatternZone(pattern: string, x: number, y: number) {
+  const dot = (dx: number, dy: number, radius: number) => dx * dx + dy * dy <= radius
+  if (pattern === 'spots') {
+    if (dot(x - 5, y - 4, 5) || dot(x - 16, y - 8, 8) || dot(x - 24, y - 3, 3)) return 0
+    if (dot(x - 8, y - 10, 2) || dot(x - 13, y - 3, 1) || dot(x - 21, y - 5, 1) || dot(x - 23, y - 10, 3)) return 1
+  } else if (pattern === 'stripes') {
+    const line = (x + 2 - Math.floor(y / 3)) % 9
+    if (y < 11 && line >= 2 && line <= 4 - Math.floor(y / 5)) return 0
+    if (y < 7 && line >= 6 && line <= 7 - Math.floor(y / 4)) return 1
+  }
+  return -1
+}
+
+function legPatternZone(pattern: string, x: number, width: number, fromGround: number, height: number) {
+  if (fromGround < 0 || fromGround >= height) return -1
+  if (pattern === 'rings') return Math.floor((height - 1 - fromGround) * 7 / height)
+  if (pattern === 'stripes') {
+    const y = 13 - fromGround
+    const bend = Math.min(x, width - 1 - x) >= width / 4 ? 1 : 0
+    if (height === 14 && y < bend) return -1
+    const value = ((y - bend) % 7 + 7) % 7
+    return value === 2 || value === 3 ? 0 : value === 5 || value === 6 ? 1 : -1
+  }
+  if (pattern === 'spots') {
+    const dot = (dx: number, dy: number, radius: number) => dx * dx + dy * dy <= radius
+    if (dot(x - 2, fromGround - 10, 2) || dot(x - 5, fromGround - 3, 4)
+      || dot(x - 5, fromGround - 16, 4) || dot(x - 2, fromGround - 23, 4)) return 0
+    if (dot(x - 5, fromGround - 8, 1) || dot(x - 1, fromGround - 5, 1)
+      || dot(x - 1, fromGround - 1, 1) || dot(x - 1, fromGround - 18, 1) || dot(x - 6, fromGround - 21, 2)) return 1
+  }
+  return -1
+}
+
+function legForBone(name: string) {
+  if (name.startsWith('LForeLeg') || name.startsWith('LFront')) return 0
+  if (name.startsWith('RForeLeg') || name.startsWith('RFront')) return 1
+  if (name.startsWith('LHind')) return 2
+  if (name.startsWith('RHind')) return 3
+  return -1
+}
+
+function cubeUvOrigin(cube: Cube) {
+  if (Array.isArray(cube.uv)) return cube.uv
+  let minU = Infinity, minV = Infinity
+  for (const face of Object.values(cube.uv)) {
+    if (!face) continue
+    const [u, v] = face.uv
+    const [w, h] = face.uv_size
+    minU = Math.min(minU, u, u + w)
+    minV = Math.min(minV, v, v + h)
+  }
+  return [Number.isFinite(minU) ? minU : 0, Number.isFinite(minV) ? minV : 0] as [number, number]
+}
+
+function wingSegmentIndex(name: string, cubeIndex: number) {
+  if (name === 'LOpendWing' || name === 'ROpendWing') return cubeIndex < 3 ? cubeIndex : -1
+  if (name === 'LOpendWing01' || name === 'ROpendWing01') return cubeIndex < 4 ? cubeIndex + 3 : -1
+  if (name === 'LClosedWing' || name === 'RClosedWing') return 0
+  return -1
+}
+
+async function decodeBodyPaint(data: string) {
+  if (!data || !/^1\.[\dA-Za-z+/]+$/.test(data) || typeof DecompressionStream === 'undefined') return null
+  try {
+    const encoded = atob(data.slice(2))
+    const compressed = Uint8Array.from(encoded, character => character.charCodeAt(0))
+    const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate'))
+    const bytes = new Uint8Array(await new Response(stream).arrayBuffer())
+    if (bytes.length === 0 || bytes.length % 7 !== 0) return null
+    const pixels = new Uint32Array(256 * 256)
+    let cursor = 0
+    for (let offset = 0; offset < bytes.length;) {
+      const start = bytes[offset]! * 256 + bytes[offset + 1]!
+      const length = bytes[offset + 2]! * 256 + bytes[offset + 3]! + 1
+      const color = 0xFF000000 | bytes[offset + 4]! << 16 | bytes[offset + 5]! << 8 | bytes[offset + 6]!
+      if (start < cursor || start + length > pixels.length) return null
+      pixels.fill(color, start, start + length)
+      cursor = start + length
+      offset += 7
+    }
+    return pixels
+  } catch {
+    return null
+  }
+}
+
 export async function createPonyMaterials(config: PonyConfig, assets: PonyAssets, baseURL: string) {
-  const masks = new Map<ManePart, { mask: DyeMask, channels: Uint8Array }>()
-  if (config.maneDyeEnabled) {
+  const masks = new Map<string, { mask: DyeMask, channels: Uint8Array }>()
+  const dyeEnabled = config.maneDyeEnabled && !config.maneDyeHidden && config.maneDyePreset === 'stripe01'
+  if (dyeEnabled) {
     await Promise.all((['frontMane', 'backMane', 'tail'] as const).map(async (part) => {
-      const mask = await loadDyeMask(config[`${part}Style`], baseURL)
-      masks.set(part, { mask, channels: channelsFor(mask, part) })
+      const style = assets.styles[config[`${part}Style`]]
+      const mask = style?.dye ?? await loadDyeMask(config[`${part}Style`], baseURL)
+      masks.set(`${part}:${config[`${part}Style`]}`, { mask, channels: channelsFor(mask, part) })
     }))
   }
 
+  const bodyPaint = await decodeBodyPaint(config.bodyPaint)
   const textures = new Map<string, DataTexture>()
   const materials = new Map<string, ShaderMaterial>()
 
@@ -140,28 +242,33 @@ export async function createPonyMaterials(config: PonyConfig, assets: PonyAssets
     }, role)
   }
 
-  function maneMaterial(part: ManePart) {
-    return material(part, () => {
-      const linked = part !== 'frontMane' && config[`${part}ColorLocked`]
-      const palettePart = linked ? 'frontMane' : part
-      const base = rgb(config[`${palettePart}Color`])
-      const shadow = config[`${palettePart}ShadowColorLocked`] ? automaticShadow(base) : rgb(config[`${palettePart}ShadowColor`])
-      const highlight = config[`${palettePart}HighlightColorLocked`] ? automaticHighlight(base) : rgb(config[`${palettePart}HighlightColor`])
-      const baseRamp = colorRamp(base, shadow, highlight)
-      const colors = [base, ...config[`${part}DyeColors`].map(color => color ? rgb(color) : base)]
-      const ramps = colors.map(color => color === base ? baseRamp : colorRamp(color))
-      const dye = masks.get(part)
-      return textureFrom(assets.mane, (color, x, y) => {
-        const channel = dye ? dye.channels[
-          Math.floor((y + 0.5) * dye.mask.texture_height / assets.mane.height) * dye.mask.texture_width
-          + Math.floor((x + 0.5) * dye.mask.texture_width / assets.mane.width)
-        ]! : 0
-        return config.maneShadingMode === 'legacy' ? tint(color, colors[channel]!) : recolor(color, ramps[channel]!)
-      })
-    })
+  function maneMaterial(part: ManePart, styleId: string) {
+    const resolvedStyleId = assets.styles[styleId] ? styleId : '01'
+    const style = assets.styles[resolvedStyleId]
+    const source = style?.texture ?? assets.mane
+    const definition = style?.definition
+    const dye = masks.get(`${part}:${resolvedStyleId}`)
+    const linked = part !== 'frontMane' && config[`${part}ColorLocked`]
+    const palettePart = linked ? 'frontMane' : part
+    const base = rgb(config[`${palettePart}Color`])
+    const shadow = config[`${palettePart}ShadowColorLocked`] ? automaticShadow(base) : rgb(config[`${palettePart}ShadowColor`])
+    const highlight = config[`${palettePart}HighlightColorLocked`] ? automaticHighlight(base) : rgb(config[`${palettePart}HighlightColor`])
+    const baseRamp = colorRamp(base, shadow, highlight)
+    const colors = [base, ...config[`${part}DyeColors`].map(color => color ? rgb(color) : base)]
+    const ramps = colors.map(color => color === base ? baseRamp : colorRamp(color))
+    return material(`mane:${part}:${resolvedStyleId}:${base}:${config.maneShadingMode}:${colors.join(',')}`, () => textureFrom(source, (color, x, y) => {
+      const channel = dye ? dye.channels[
+        Math.floor((y + 0.5) * dye.mask.texture_height / source.height) * dye.mask.texture_width
+        + Math.floor((x + 0.5) * dye.mask.texture_width / source.width)
+      ] ?? 0 : 0
+      const slot = slotForChannel(definition, part, channel)
+      const dyeColor = colors[slot] ?? base
+      const ramp = ramps[slot] ?? baseRamp
+      return config.maneShadingMode === 'legacy' ? tint(color, dyeColor) : recolor(color, ramp)
+    }))
   }
 
-  function bodyMaterial(name: string) {
+  function bodyMaterial(name: string, cube: Cube, cubeIndex: number) {
     const field = bodyColors[name]
       ?? (/^L(?:Front|ForeLeg)/.test(name) ? 'leftFrontLimbColor'
         : /^R(?:Front|ForeLeg)/.test(name) ? 'rightFrontLimbColor'
@@ -169,17 +276,63 @@ export async function createPonyMaterials(config: PonyConfig, assets: PonyAssets
             : name.startsWith('RHind') ? 'rightHindLimbColor'
               : /wing/i.test(name) ? 'wingColor' : undefined)
     if (!field) return material('base', () => textureFrom(assets.base))
-    const base = rgb(String(config[field]))
+    const segment = /wing/i.test(name) ? wingSegmentIndex(name, cubeIndex) : -1
+    const segmentColor = segment >= 0 ? config.wingSegments[segment] : null
+    const base = rgb(segmentColor ?? String(config[field]))
     const side = name === 'LHindLeg' ? 'left' : name === 'RHindLeg' ? 'right' : ''
     const mark = side ? decodeCutieMark(side === 'left' || config.cutieMarkLinked ? config.cutieMarkLeft : config.cutieMarkRight) : null
-    return material(`body:${base}:${mark ? side : ''}`, () => {
+    const leg = legForBone(name)
+    const key = [name, base, mark ? side : '', config.bodyShadingMode, config.coatPattern,
+      config.coatPatternColors.join(','), config.limbPatterns.join(','), config.limbPatternLengths.join(','),
+      config.limbPatternColors.join(','), bodyPaint ? 'paint' : ''].join(':')
+    return material(`body:${key}`, () => {
       const main = base === rgb(config.bodyColor)
       const shadow = main && !config.bodyShadowColorLocked ? rgb(config.bodyShadowColor) : automaticShadow(base)
       const highlight = main && !config.bodyHighlightColorLocked ? rgb(config.bodyHighlightColor) : automaticHighlight(base)
       const ramp = colorRamp(base, shadow, highlight)
+      const patternRamps = new Map<number, Uint32Array>()
+      const patternRamp = (color: number) => {
+        let value = patternRamps.get(color)
+        if (!value) {
+          value = colorRamp(color)
+          patternRamps.set(color, value)
+        }
+        return value
+      }
+      const [originU, originV] = cubeUvOrigin(cube)
       return textureFrom(assets.base, (original, x, y) => {
-        const color = config.bodyShadingMode === 'legacy' ? tint(original, base) : recolor(original, ramp)
-        if (!mark) return color
+        const logicalX = Math.floor((x + 0.5) * 128 / assets.base.width)
+        const logicalY = Math.floor((y + 0.5) * 128 / assets.base.height)
+        let color = config.bodyShadingMode === 'legacy' ? tint(original, base) : recolor(original, ramp)
+        let override: string | null = null
+        if (name === 'Body' && config.coatPattern !== 'plain') {
+          const zone = bodyPatternZone(config.coatPattern, ((logicalX % 28) + 28) % 28, ((logicalY % 14) + 14) % 14)
+          override = zone >= 0 ? config.coatPatternColors[zone] : null
+        } else if (leg >= 0) {
+          const pattern = config.limbPatterns[leg]
+          const height = config.limbPatternLengths[leg] === 'long' ? leg < 2 ? 26 : 20 : 14
+          const localX = ((logicalX - Math.floor(originU)) % 8 + 8) % 8
+          const localY = ((logicalY - Math.floor(originV)) % height + height) % height
+          const zone = legPatternZone(pattern, localX, 8, localY, height)
+          const slot = zone >= 0 ? leg * 8 + zone + 1 : !name.endsWith('Leg') ? leg * 8 : -1
+          override = slot >= 0 ? config.limbPatternColors[slot] : null
+        }
+        if (override) {
+          const colorValue = rgb(override)
+          color = config.bodyShadingMode === 'legacy' ? tint(original, colorValue) : recolor(original, patternRamp(colorValue))
+        }
+        let painted = false
+        if (bodyPaint) {
+          const paintX = Math.min(255, Math.floor(x * 256 / assets.base.width))
+          const paintY = Math.min(255, Math.floor(y * 256 / assets.base.height))
+          const ink = bodyPaint[paintY * 256 + paintX]
+          if (ink) {
+            const shade = (54 * (original >> 16 & 255) + 183 * (original >> 8 & 255) + 19 * (original & 255) + 128) >> 8
+            color = tint(ink & 0xFFFFFF, shade * 0x010101)
+            painted = true
+          }
+        }
+        if (!mark || painted) return color
         const dx = Math.floor(x * 256 / assets.base.width) - (side === 'left' ? 88 : 56)
         const dy = Math.floor(y * 256 / assets.base.height) - (side === 'left' ? 54 : 78)
         if (dx < 0 || dx >= 12 || dy < 0 || dy >= 12) return color
@@ -192,13 +345,22 @@ export async function createPonyMaterials(config: PonyConfig, assets: PonyAssets
   }
 
   return {
-    get(name: string, cube: Cube) {
+    get(name: string, cube: Cube, cubeIndex = 0) {
       if (pupilBone.test(name)) return eyeMaterial(cube, 'pupil')
       if (eyeBones.has(name)) return eyeMaterial(cube, isSclera(cube) ? 'mask' : 'eye')
-      if (/tail/i.test(name)) return maneMaterial('tail')
-      if (/backmane/i.test(name)) return maneMaterial('backMane')
-      if (/mane/i.test(name)) return maneMaterial('frontMane')
-      return bodyMaterial(name)
+      if (/tail/i.test(name)) {
+        const styleId = styleIdForBone(name, 'tail') ?? config.tailStyle
+        return maneMaterial('tail', styleId)
+      }
+      if (/backmane/i.test(name)) {
+        const styleId = styleIdForBone(name, 'backMane') ?? config.backManeStyle
+        return maneMaterial('backMane', styleId)
+      }
+      if (/mane/i.test(name)) {
+        const styleId = styleIdForBone(name, 'frontMane') ?? config.frontManeStyle
+        return maneMaterial('frontMane', styleId)
+      }
+      return bodyMaterial(name, cube, cubeIndex)
     },
     dispose() {
       materials.forEach(item => item.dispose())

@@ -27,6 +27,22 @@ export async function createPonyModel(config: PonyConfig, baseURL: string) {
   const root = new Group()
   const bones = new Map<string, Group>()
   const definitions = new Map<string, Bone>(assets.geometry.bones.map(bone => [bone.name, { ...bone }]))
+  const selectedStyles = [
+    ['frontManeStyle', 'FrontMane'],
+    ['backManeStyle', 'BackMane'],
+    ['tailStyle', 'Tail']
+  ] as const
+  for (const [field, suffix] of selectedStyles) {
+    const id = config[field]
+    const effectiveId = assets.styles[id] ? id : '01'
+    const style = assets.styles[effectiveId]
+    if (!style) continue
+    const prefix = `Style${effectiveId}${suffix}`
+    for (const bone of style.geometry.bones) {
+      if (!bone.name.startsWith(prefix)) continue
+      definitions.set(bone.name, { ...bone })
+    }
+  }
   const aliases = {
     CommonFace: config.eyeStyle === '01' ? 'CommonFace' : `Style${config.eyeStyle}CommonFace`,
     leye: config.eyeStyle === '01' ? 'leye' : config.eyeStyle === '02' ? 'leye3' : 'leye2',
@@ -67,8 +83,8 @@ export async function createPonyModel(config: PonyConfig, baseURL: string) {
       const definition = definitions.get(object.name)
       if (!definition?.cubes) return
       const buffers = new Map<ShaderMaterial, GeometryBuffer>()
-      for (const cube of definition.cubes) {
-        const material = materials.get(definition.name, cube)
+      for (const [cubeIndex, cube] of definition.cubes.entries()) {
+        const material = materials.get(definition.name, cube, cubeIndex)
         let buffer = buffers.get(material)
         if (!buffer) {
           buffer = { positions: [], uvs: [], indices: [] }

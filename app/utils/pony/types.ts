@@ -41,14 +41,35 @@ export type Channel = number | Vector | Record<string, number | Vector | Keyfram
 
 export interface Animation {
   animation_length: number
+  loop?: boolean | string
   bones: Record<string, Partial<Record<'rotation' | 'position' | 'scale', Channel>>>
 }
 
 export interface DyeMask {
   version: number
+  preset?: string
+  style?: string
   texture_width: number
   texture_height: number
   regions: Array<{ part: 'FRONT' | 'BACK' | 'TAIL', channel: number, runs: Array<[number, number, number]> }>
+}
+
+export interface StylePartDefinition {
+  slots?: number[]
+  order?: number[]
+  reverseOnMirror?: boolean
+}
+
+export interface StyleDefinition {
+  legacy?: string
+  parts: Partial<Record<'front' | 'back' | 'tail', StylePartDefinition>>
+}
+
+export interface PonyStyleAssets {
+  geometry: Geometry
+  definition: StyleDefinition
+  dye: DyeMask
+  texture: ImageData
 }
 
 export interface PonyAssets {
@@ -56,4 +77,5 @@ export interface PonyAssets {
   animations: Record<string, Animation>
   base: ImageData
   mane: ImageData
+  styles: Record<string, PonyStyleAssets>
 }
