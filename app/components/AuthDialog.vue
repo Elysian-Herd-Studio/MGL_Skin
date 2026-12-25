@@ -51,6 +51,7 @@ async function onSuccess() {
   <v-dialog
     :model-value="Boolean(view)"
     max-width="440"
+    :scrim="!captchaActive"
     :persistent="captchaActive"
     :retain-focus="!captchaActive"
     :capture-focus="!captchaActive"

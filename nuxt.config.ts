@@ -44,6 +44,8 @@ export default defineNuxtConfig({
         themes: {
           light: {
             colors: {
+              background: '#FFFFFF',
+              surface: '#FFFFFF',
               'app-header': '#EEEEEE',
               'nav-surface': '#F8F8FC',
               'surface-container': '#F5F5F5',
@@ -53,6 +55,8 @@ export default defineNuxtConfig({
           },
           dark: {
             colors: {
+              background: '#121212',
+              surface: '#121212',
               'app-header': '#1E1E24',
               'nav-surface': '#25252D',
               'surface-container': '#25252D',
@@ -74,6 +78,7 @@ export default defineNuxtConfig({
           rounded: 'xl'
         },
         VCard: {
+          color: 'background',
           rounded: 'xl',
           elevation: 0
         },

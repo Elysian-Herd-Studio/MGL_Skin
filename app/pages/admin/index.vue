@@ -34,7 +34,7 @@ const mailService = computed(() => data.value
       <v-row class="mb-4">
         <v-col v-for="item in statistics" :key="item.title" cols="12" sm="6" lg="3">
           <v-skeleton-loader v-if="pending" type="list-item-avatar-two-line" class="rounded-xl" />
-          <v-card v-else color="surface-container">
+          <v-card v-else>
             <v-card-text class="d-flex align-center ga-4 pa-6">
               <v-avatar color="primary" variant="tonal" rounded="xl" size="48">
                 <v-icon :icon="item.icon" />

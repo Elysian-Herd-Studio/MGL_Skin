@@ -132,26 +132,29 @@ async function confirmDelete() {
                 size="small"
                 variant="text"
                 :disabled="item.id === currentUser?.id"
+                :icon="item.role === 'admin' ? 'mdi-account-arrow-down-outline' : 'mdi-account-arrow-up-outline'"
+                :aria-label="item.role === 'admin' ? `将 ${item.username} 设为成员` : `将 ${item.username} 设为管理员`"
+                :title="item.role === 'admin' ? '设为成员' : '设为管理员'"
                 @click="patchUser(item.id, { role: item.role === 'admin' ? 'user' : 'admin' })"
-              >
-                {{ item.role === 'admin' ? '设为成员' : '设为管理员' }}
-              </v-btn>
+              />
               <v-btn
                 size="small"
                 variant="text"
+                :icon="item.emailVerified ? 'mdi-email-remove-outline' : 'mdi-email-check-outline'"
+                :aria-label="item.emailVerified ? `取消 ${item.username} 的邮箱验证` : `标记 ${item.username} 的邮箱已验证`"
+                :title="item.emailVerified ? '取消验证' : '标记已验证'"
                 @click="patchUser(item.id, { emailVerified: !item.emailVerified })"
-              >
-                {{ item.emailVerified ? '取消验证' : '标记已验证' }}
-              </v-btn>
+              />
               <v-btn
                 size="small"
                 variant="text"
                 color="error"
                 :disabled="item.id === currentUser?.id"
+                icon="mdi-delete-outline"
+                :aria-label="`删除用户 ${item.username}`"
+                title="删除用户"
                 @click="deleteTarget = { id: item.id, username: item.username }"
-              >
-                删除
-              </v-btn>
+              />
             </td>
           </tr>
           <tr v-if="!pending && items.length === 0">

@@ -66,6 +66,12 @@ function loadCaptchaSdk(provider: CaptchaProvider): Promise<CaptchaSdk> {
 
   const promise = loadingQueue.then(() => new Promise<CaptchaSdk>((resolve, reject) => {
     const globals = window as CaptchaWindow
+    const existing = provider === 'recaptcha' ? globals.grecaptcha : provider === 'turnstile' ? globals.turnstile : globals.BotFlush
+    if (existing && typeof existing.render === 'function' && (provider !== 'recaptcha' || 'reset' in existing)) {
+      resolve(existing)
+      return
+    }
+
     const previousRecaptcha = globals.grecaptcha
     const script = document.createElement('script')
     let settled = false
@@ -91,7 +97,6 @@ function loadCaptchaSdk(provider: CaptchaProvider): Promise<CaptchaSdk> {
       if (settled) return
       const sdk = provider === 'recaptcha' ? globals.grecaptcha : provider === 'turnstile' ? globals.turnstile : globals.BotFlush
       if (!sdk || typeof sdk.render !== 'function' || (provider === 'recaptcha' && !('reset' in sdk))) {
-        fail()
         return
       }
       settled = true
@@ -101,7 +106,7 @@ function loadCaptchaSdk(provider: CaptchaProvider): Promise<CaptchaSdk> {
 
     if (provider === 'recaptcha') globals.__mglRecaptchaReady = ready
     else if (provider === 'turnstile') globals.__mglTurnstileReady = ready
-    else script.onload = ready
+    script.onload = ready
 
     script.src = scripts[provider]
     script.async = true

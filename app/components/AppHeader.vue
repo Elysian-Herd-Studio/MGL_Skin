@@ -10,6 +10,8 @@ const { mobile } = useDisplay()
 const toast = useToast()
 const appBarVisible = ref(true)
 const loggingOut = ref(false)
+const logoutDialog = ref(false)
+let preserveDrawerAfterLogout = false
 const navDrawerOpen = useCookie<boolean>('mgl-skin-nav-drawer', {
   default: () => !mobile.value,
   maxAge: 60 * 60 * 24 * 365
@@ -21,19 +23,17 @@ const activeItems = computed(() => ({
   home: route.path === '/',
   admin: route.path === '/admin' || route.path.startsWith('/admin/'),
   account: route.path === '/account',
-  skins: route.path === '/my-skins',
-  login: route.query.auth === 'login',
-  register: route.query.auth === 'register'
+  skins: route.path === '/my-skins'
 }))
 const mainNavigation = computed(() => [
-  { to: '/', title: '首页', active: activeItems.value.home, icon: activeItems.value.home ? 'mdi-home' : 'mdi-home-outline' },
-  ...(loggedIn.value && user.value?.role === 'admin'
-    ? [{ to: '/admin', title: '控制台', active: activeItems.value.admin, icon: activeItems.value.admin ? 'mdi-view-dashboard' : 'mdi-view-dashboard-outline' }]
-    : [])
+  { to: '/', title: '首页', active: activeItems.value.home, icon: activeItems.value.home ? 'mdi-home' : 'mdi-home-outline' }
 ])
 const accountNavigation = computed(() => [
-  { to: '/account', title: '个人资料', active: activeItems.value.account, icon: activeItems.value.account ? 'mdi-account-details' : 'mdi-account-details-outline' },
-  { to: '/my-skins', title: '我的皮肤', active: activeItems.value.skins, icon: activeItems.value.skins ? 'mdi-image-multiple' : 'mdi-image-multiple-outline' }
+  { to: '/my-skins', title: '我的皮肤', active: activeItems.value.skins, icon: activeItems.value.skins ? 'mdi-tshirt-crew' : 'mdi-tshirt-crew-outline' },
+  ...(user.value?.role === 'admin'
+    ? [{ to: '/admin', title: '控制台', active: activeItems.value.admin, icon: activeItems.value.admin ? 'mdi-view-dashboard' : 'mdi-view-dashboard-outline' }]
+    : []),
+  { to: '/account', title: '设置', active: activeItems.value.account, icon: activeItems.value.account ? 'mdi-cog' : 'mdi-cog-outline' }
 ])
 const themeMode = useThemeMode()
 const themeOptions: Record<ThemeMode, { label: string, icon: string }> = {
@@ -49,7 +49,12 @@ useHead(() => ({
 }))
 
 watch([() => route.fullPath, loggedIn], () => {
-  if (mobile.value) navDrawerOpen.value = false
+  if (!mobile.value) return
+  if (preserveDrawerAfterLogout) {
+    navDrawerOpen.value = true
+    return
+  }
+  navDrawerOpen.value = false
 })
 
 watch(mobile, (isMobile) => {
@@ -72,15 +77,22 @@ function closeNavigationOnMobile() {
 async function logout() {
   if (loggingOut.value) return
   loggingOut.value = true
+  logoutDialog.value = false
+  preserveDrawerAfterLogout = mobile.value && navDrawerOpen.value
   try {
     await clear()
-    navDrawerOpen.value = false
     toast.success('已退出登录')
     await navigateTo('/')
   } catch (cause) {
+    preserveDrawerAfterLogout = false
     toast.error(apiErrorMessage(cause, '退出登录失败，请重试'))
   } finally {
     loggingOut.value = false
+    if (preserveDrawerAfterLogout) {
+      await nextTick()
+      navDrawerOpen.value = true
+      preserveDrawerAfterLogout = false
+    }
   }
 }
 </script>
@@ -117,38 +129,6 @@ async function logout() {
         <v-icon :icon="themeOptions[themeMode].icon" />
       </v-btn>
     </div>
-
-    <v-spacer />
-
-    <template v-if="loggedIn">
-      <v-menu location="bottom end">
-        <template #activator="{ props }">
-          <v-btn v-bind="props" variant="text" class="app-header__account">
-            <template #prepend>
-              <UserAvatar :src="user?.avatarUrl" :name="user?.username" :size="28" />
-            </template>
-            <span v-if="!mobile">{{ user?.username }}</span>
-          </v-btn>
-        </template>
-        <v-card>
-          <v-list>
-            <v-list-item
-              v-for="item in accountNavigation"
-              :key="item.to"
-              :to="item.to"
-              :title="item.title"
-              :active="item.active"
-              :prepend-icon="item.icon"
-            />
-            <v-list-item prepend-icon="mdi-account-arrow-left-outline" title="退出登录" :disabled="loggingOut" @click="logout" />
-          </v-list>
-        </v-card>
-      </v-menu>
-    </template>
-    <template v-else>
-      <v-btn to="/?auth=login" variant="text" :active="activeItems.login">登录</v-btn>
-      <v-btn v-if="!mobile" to="/?auth=register" variant="text" :active="activeItems.register">注册</v-btn>
-    </template>
   </v-app-bar>
 
   <v-navigation-drawer
@@ -167,7 +147,7 @@ async function logout() {
       <v-list-item
         :to="loggedIn ? '/account' : '/?auth=login'"
         :title="user?.username || '游客'"
-        :subtitle="loggedIn ? '个人资料与皮肤库' : '登录后管理你的皮肤'"
+        :subtitle="loggedIn ? '欢迎回来' : '登录后管理你的皮肤'"
         :active="false"
         color="primary"
         class="site-nav-profile mt-2 me-2 rounded-lg rounded-ts-0 rounded-bs-0 py-1"
@@ -194,12 +174,12 @@ async function logout() {
             @click="closeNavigationOnMobile"
           />
           <v-list-item
-            prepend-icon="mdi-account-arrow-left-outline"
+            prepend-icon="mdi-logout-variant"
             title="退出登录"
             class="ps-4"
             rounded="e-xl"
             :disabled="loggingOut"
-            @click="logout"
+            @click="logoutDialog = true"
           />
           <v-divider class="my-2" />
         </template>
@@ -217,6 +197,17 @@ async function logout() {
       </v-list>
     </div>
   </v-navigation-drawer>
+
+  <v-dialog v-model="logoutDialog" max-width="420">
+    <v-card title="退出登录">
+      <v-card-text>确定要退出当前账号吗？</v-card-text>
+      <v-card-actions>
+        <v-spacer />
+        <v-btn variant="text" :disabled="loggingOut" @click="logoutDialog = false">取消</v-btn>
+        <v-btn color="error" :loading="loggingOut" @click="logout">确认退出</v-btn>
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
 </template>
 
 <style scoped>
@@ -240,11 +231,7 @@ async function logout() {
 .app-header__logo img {
   display: block;
   width: auto;
-  height: 25px;
-}
-
-.app-header__account {
-  max-width: min(260px, 32vw);
+  height: 24px;
 }
 
 .app-navigation {
@@ -273,7 +260,7 @@ async function logout() {
 
 @media (max-width: 599.98px) {
   .app-header__logo img {
-    height: 20px;
+    height: 19px;
   }
 }
 </style>
