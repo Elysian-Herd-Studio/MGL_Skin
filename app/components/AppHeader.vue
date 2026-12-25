@@ -37,8 +37,8 @@ const accountNavigation = computed(() => [
 ])
 const themeMode = useThemeMode()
 const themeOptions: Record<ThemeMode, { label: string, icon: string }> = {
-  light: { label: '浅色', icon: 'mdi-weather-sunny' },
-  dark: { label: '深色', icon: 'mdi-weather-night' },
+  light: { label: '浅色模式', icon: 'mdi-weather-sunny' },
+  dark: { label: '深色模式', icon: 'mdi-weather-night' },
   system: { label: '跟随系统', icon: 'mdi-theme-light-dark' }
 }
 const nextThemeMode = computed(() => THEME_MODES[(THEME_MODES.indexOf(themeMode.value) + 1) % THEME_MODES.length] ?? 'system')
@@ -118,16 +118,20 @@ async function logout() {
       <NuxtLink to="/" class="app-header__logo" aria-label="MGL Skin 首页">
         <img :src="logoSrc" alt="MGL Skin" width="610" height="126">
       </NuxtLink>
-      <v-btn
-        type="button"
-        variant="text"
-        icon
-        :aria-label="themeButtonLabel"
-        :title="themeButtonLabel"
-        @click="themeMode = nextThemeMode"
-      >
-        <v-icon :icon="themeOptions[themeMode].icon" />
-      </v-btn>
+      <v-tooltip :text="themeOptions[themeMode].label" location="bottom">
+        <template #activator="{ props }">
+          <v-btn
+            v-bind="props"
+            type="button"
+            variant="text"
+            icon
+            :aria-label="themeButtonLabel"
+            @click="themeMode = nextThemeMode"
+          >
+            <v-icon :icon="themeOptions[themeMode].icon" />
+          </v-btn>
+        </template>
+      </v-tooltip>
     </div>
   </v-app-bar>
 

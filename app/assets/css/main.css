@@ -1,3 +1,7 @@
+* {
+  scrollbar-width: thin;
+}
+
 .site-app {
   overflow-x: clip;
 }
