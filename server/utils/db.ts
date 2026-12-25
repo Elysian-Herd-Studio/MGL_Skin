@@ -57,6 +57,10 @@ async function openSQLite(path: string): Promise<Database> {
     if (!columns.some(column => column.name === 'is_public')) {
       db.exec('ALTER TABLE skin_presets ADD COLUMN is_public INTEGER NOT NULL DEFAULT 0 CHECK (is_public IN (0, 1))')
     }
+    const tokenColumns = db.prepare('PRAGMA table_info(auth_tokens)').all()
+    if (!tokenColumns.some(column => column.name === 'target_email')) {
+      db.exec('ALTER TABLE auth_tokens ADD COLUMN target_email TEXT')
+    }
     db.exec('CREATE INDEX IF NOT EXISTS idx_skin_presets_public_updated ON skin_presets(is_public, updated_at DESC, id DESC)')
     db.exec('COMMIT')
   } catch (cause) {
@@ -125,6 +129,7 @@ async function openPostgreSQL(config: Extract<DatabaseConfig, { provider: 'postg
       await sql.unsafe('SELECT pg_advisory_xact_lock(1397442893, 1)')
       await sql.unsafe(databaseSchema('postgresql'))
       await sql.unsafe('ALTER TABLE skin_presets ADD COLUMN IF NOT EXISTS is_public INTEGER NOT NULL DEFAULT 0 CHECK (is_public IN (0, 1))')
+      await sql.unsafe('ALTER TABLE auth_tokens ADD COLUMN IF NOT EXISTS target_email TEXT')
       await sql.unsafe('CREATE INDEX IF NOT EXISTS idx_skin_presets_public_updated ON skin_presets(is_public, updated_at DESC, id DESC)')
     })
   } catch (cause) {

@@ -22,7 +22,7 @@ const route = useRoute()
 const activeItems = computed(() => ({
   home: route.path === '/',
   admin: route.path === '/admin' || route.path.startsWith('/admin/'),
-  account: route.path === '/account',
+  settings: route.path === '/settings',
   skins: route.path === '/my-skins'
 }))
 const mainNavigation = computed(() => [
@@ -30,10 +30,10 @@ const mainNavigation = computed(() => [
 ])
 const accountNavigation = computed(() => [
   { to: '/my-skins', title: '我的皮肤', active: activeItems.value.skins, icon: activeItems.value.skins ? 'mdi-tshirt-crew' : 'mdi-tshirt-crew-outline' },
+  { to: '/settings', title: '设置', active: activeItems.value.settings, icon: activeItems.value.settings ? 'mdi-cog' : 'mdi-cog-outline' },
   ...(user.value?.role === 'admin'
-    ? [{ to: '/admin', title: '控制台', active: activeItems.value.admin, icon: activeItems.value.admin ? 'mdi-view-dashboard' : 'mdi-view-dashboard-outline' }]
-    : []),
-  { to: '/account', title: '设置', active: activeItems.value.account, icon: activeItems.value.account ? 'mdi-cog' : 'mdi-cog-outline' }
+    ? [{ to: '/admin', title: '管理面板', active: activeItems.value.admin, icon: activeItems.value.admin ? 'mdi-view-dashboard' : 'mdi-view-dashboard-outline' }]
+    : [])
 ])
 const themeMode = useThemeMode()
 const themeOptions: Record<ThemeMode, { label: string, icon: string }> = {
@@ -145,7 +145,7 @@ async function logout() {
   >
     <div ref="mobileNavigation" class="pt-2">
       <v-list-item
-        :to="loggedIn ? '/account' : '/?auth=login'"
+        :to="loggedIn ? '/settings' : '/?auth=login'"
         :title="user?.username || '游客'"
         :subtitle="loggedIn ? '欢迎回来' : '登录后管理你的皮肤'"
         :active="false"
@@ -232,6 +232,11 @@ async function logout() {
   display: block;
   width: auto;
   height: 24px;
+  transition: opacity 0.2s ease-in-out;
+}
+
+.app-header__logo:hover img {
+  opacity: 0.8;
 }
 
 .app-navigation {

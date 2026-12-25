@@ -17,7 +17,6 @@ const fullscreen = computed(() => width.value < 400)
   <v-dialog
     :model-value="Boolean(challenge)"
     max-width="352"
-    width="352"
     persistent
     scroll-strategy="none"
     :fullscreen="fullscreen"
@@ -76,6 +75,7 @@ const fullscreen = computed(() => width.value < 400)
 }
 
 .captcha-dialog-card__widget {
+  width: 304px;
   max-width: 100%;
   overflow-x: auto;
 }

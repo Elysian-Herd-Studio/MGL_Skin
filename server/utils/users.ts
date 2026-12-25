@@ -102,6 +102,19 @@ export async function setUserEmailVerified(id: number, verified: boolean, databa
     .run(verified ? 1 : 0, id)
 }
 
+export async function setUserEmail(id: number, email: string) {
+  const db = await useDatabase()
+  try {
+    const result = await db
+      .prepare(`UPDATE users SET email = ?, email_verified = 1, updated_at = ${db.now} WHERE id = ?`)
+      .run(email, id)
+    return result.changes > 0
+  } catch (cause) {
+    if (isUniqueConstraintError(cause)) return false
+    throw cause
+  }
+}
+
 export async function setUserUsername(id: number, username: string) {
   const db = await useDatabase()
   try {

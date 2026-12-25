@@ -105,6 +105,20 @@ export async function sendVerificationEmail(user: { username: string, email: str
   })
 }
 
+export async function sendEmailChangeEmail(user: { username: string, email: string }, token: string) {
+  const url = `${await siteUrl()}/verify-email?token=${encodeURIComponent(token)}`
+
+  return sendMail({
+    to: user.email,
+    subject: '确认更换 MGL Skin 邮箱',
+    html: shell('确认更换邮箱', [
+      `${escapeHtml(user.username)}，我们收到了将账号邮箱更换为 ${escapeHtml(user.email)} 的请求。`,
+      '请点击下面的按钮确认新邮箱，链接 24 小时内有效。确认前，你的账号仍使用当前邮箱。',
+      '如果这不是你本人的操作，忽略本邮件即可。'
+    ], { label: '确认新邮箱', url })
+  })
+}
+
 export async function sendPasswordResetEmail(user: { username: string, email: string }, token: string) {
   const url = `${await siteUrl()}/reset-password?token=${encodeURIComponent(token)}`
 

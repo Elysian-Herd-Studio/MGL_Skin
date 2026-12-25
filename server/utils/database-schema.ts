@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS auth_tokens (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   token_hash TEXT NOT NULL UNIQUE,
   purpose TEXT NOT NULL CHECK (purpose IN ('email_verify','password_reset')),
+  target_email TEXT,
   expires_at TEXT NOT NULL,
   used_at TEXT,
   created_at TEXT NOT NULL DEFAULT (${now})
