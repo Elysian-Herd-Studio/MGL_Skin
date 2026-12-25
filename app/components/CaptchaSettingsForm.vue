@@ -33,14 +33,16 @@ function canKeepSecret(provider: CaptchaProvider) {
       <div v-if="model.enabled" class="d-flex flex-column ga-4">
         <v-card v-for="provider in CAPTCHA_PROVIDERS" :key="provider.value" variant="tonal" class="captcha-provider-card">
           <v-card-text class="pa-4">
-            <v-switch
-              v-model="model.providers[provider.value].enabled"
-              :label="provider.title"
-              color="primary"
-              :disabled="disabled"
-              hide-details
-              class="mb-3"
-            />
+            <div class="captcha-provider-toggle mb-3">
+              <v-switch
+                v-model="model.providers[provider.value].enabled"
+                :aria-label="provider.title"
+                color="primary"
+                :disabled="disabled"
+                hide-details
+              />
+              <span class="captcha-provider-title">{{ provider.title }}</span>
+            </div>
             <div v-if="model.providers[provider.value].enabled">
               <v-alert v-if="provider.value === 'recaptcha'" type="info" variant="tonal" density="comfortable" class="mb-4">
                 请使用 reCAPTCHA v2 的“我不是机器人”复选框密钥。
@@ -84,5 +86,21 @@ function canKeepSecret(provider: CaptchaProvider) {
 <style scoped>
 .captcha-provider-card {
   border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+}
+
+.captcha-provider-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.captcha-provider-toggle :deep(.v-input) {
+  flex: 0 0 auto;
+}
+
+.captcha-provider-title {
+  color: rgb(var(--v-theme-on-surface));
+  font-size: 1rem;
+  line-height: 1.5;
 }
 </style>
